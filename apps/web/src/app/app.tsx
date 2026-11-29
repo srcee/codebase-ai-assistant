@@ -97,9 +97,9 @@ export function App() {
             <Title order={1} size="h4" visibleFrom="xs">
               Codebase AI Assistant
             </Title>
+            <HealthStatus state={health} />
           </Group>
           <Group gap="md" wrap="nowrap">
-            <HealthStatus state={health} />
             <ThemeControls />
           </Group>
         </Group>

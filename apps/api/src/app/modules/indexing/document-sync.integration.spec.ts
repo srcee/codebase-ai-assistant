@@ -379,6 +379,16 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(parse).not.toHaveBeenCalled();
       expect(embedBatch).not.toHaveBeenCalled();
     });
+
+    it('returns 409 without the path when the folder is gone', async () => {
+      const { id, path } = await registerSample();
+      rmSync(path, { recursive: true });
+
+      const response = await api()
+        .get(`/document-collections/${id}/changes`)
+        .expect(409);
+      expect(response.body.message).not.toContain(path);
+    });
   });
 
   describe('parse failures', () => {

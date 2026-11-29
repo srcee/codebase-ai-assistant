@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = join(root, '.env');
-const compose = ['compose', '--profile', 'app'];
+const compose = ['compose', '--file', 'docker-compose.app.yml'];
 const defaults = {
   EMBEDDING_MODEL: 'nomic-embed-text',
   CHAT_MODEL: 'qwen2.5-coder:7b',

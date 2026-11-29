@@ -1,5 +1,5 @@
 import type { HealthResponse } from '@codebase-ai/contracts';
-import { Alert, Badge, List } from '@mantine/core';
+import { Alert, ColorSwatch, List, Tooltip } from '@mantine/core';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import type { HealthState } from '../hooks/use-health';
 
@@ -28,17 +28,19 @@ const STATUS_COLORS: Record<HealthState['status'], string> = {
 };
 
 export function HealthStatus({ state }: { state: HealthState }) {
+  const label = `API Status: ${state.status}`;
   return (
-    <Badge
-      variant="dot"
-      color={STATUS_COLORS[state.status]}
-      size="lg"
-      tt="none"
-      fw={500}
-      role="status"
-    >
-      API status: {state.status}
-    </Badge>
+    <Tooltip label={label} events={{ hover: true, focus: true, touch: true }}>
+      <ColorSwatch
+        component="span"
+        size={12}
+        color={`var(--mantine-color-${STATUS_COLORS[state.status]}-6)`}
+        withShadow={false}
+        role="status"
+        aria-label={label}
+        tabIndex={0}
+      />
+    </Tooltip>
   );
 }
 

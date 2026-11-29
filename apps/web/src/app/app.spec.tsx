@@ -47,7 +47,7 @@ describe('App', () => {
       mockApi({ 'GET /health': () => json(200, health) });
       render(<App />);
       expect(
-        await screen.findByText(`API status: ${health.status}`),
+        await screen.findByLabelText(`API Status: ${health.status}`),
       ).toBeTruthy();
     });
 
@@ -55,7 +55,7 @@ describe('App', () => {
       const health = healthResponseFactory.degraded().build();
       mockApi({ 'GET /health': () => json(503, health) });
       render(<App />);
-      expect(await screen.findByText('API status: degraded')).toBeTruthy();
+      expect(await screen.findByLabelText('API Status: degraded')).toBeTruthy();
       expect(screen.getByText('The database is not reachable.')).toBeTruthy();
     });
 
@@ -75,7 +75,9 @@ describe('App', () => {
       mockApi({});
       vi.mocked(fetch).mockRejectedValueOnce(new Error(faker.lorem.sentence()));
       render(<App />);
-      expect(await screen.findByText('API status: unreachable')).toBeTruthy();
+      expect(
+        await screen.findByLabelText('API Status: unreachable'),
+      ).toBeTruthy();
     });
   });
 
