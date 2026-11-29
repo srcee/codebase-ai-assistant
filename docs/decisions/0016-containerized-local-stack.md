@@ -8,7 +8,8 @@ Trying the project took a dozen steps: install dependencies, write `.env`, start
 
 ## Decision
 
-- **One command.** `npm start` runs `scripts/app.mjs` (Node built-ins only, so no `npm ci` first). It checks Docker and Ollama, fails with the exact `ollama pull` command when a model is missing, creates `.env` from `.env.example` with a random database password, and runs `docker compose --profile app up -d --build --wait`. `npm stop` and `npm run logs` wrap `down` and `logs`.
+- **One command.** `npm start` runs `scripts/app.mjs` (Node built-ins only, so no `npm ci` first). It checks Docker and Ollama, fails with the exact `ollama pull` command when a model is missing, creates `.env` from `.env.example` with a random database password, and runs `docker compose -f docker-compose.app.yml up -d --build --wait`. `npm stop` and `npm run logs` wrap `down` and `logs`.
+- **Separate Compose project.** `docker-compose.app.yml` (project `codebase-ai-assistant-app`) has its own database service without a published port and its own volumes. Stored canonical paths are container paths (`/sources/...`) there and host paths in development, so the two must never share a database; `down -v` on the stack also cannot touch development data.
 - **Ollama stays on the host.** Users install it and pull models themselves; Docker on macOS cannot use the GPU, and models are large.
 - **One shared network namespace.** `web` (nginx), `api`, and `ollama-relay` use `network_mode: service:web`. The API binds to `127.0.0.1:3000` and reaches inference on `127.0.0.1:11434` exactly as on bare metal; no privacy check is relaxed. Only `web` publishes a port, on `127.0.0.1:${WEB_PORT}`.
 - **Relay to host Ollama.** `ollama-relay` (`alpine/socat`, pinned) listens on loopback port 11434 and forwards to `host.docker.internal:11434`. The API cannot tell it from a local runtime; the relay only reaches the same machine.
@@ -29,4 +30,4 @@ Trying the project took a dozen steps: install dependencies, write `.env`, start
 - The home directory (or `SOURCES_DIR`) is readable by the API container. It is mounted read-only and the path policy, secret-file exclusions, and `.gitignore` rules still decide what is indexed.
 - On Linux, host Ollama must listen beyond loopback (`OLLAMA_HOST=0.0.0.0`) for the relay to reach it; the README says to keep port 11434 firewalled.
 - Restarting `web` alone breaks the namespace the others joined; `npm start` recreates them. A rotated token needs a `web` restart.
-- The Docker stack and `npm run db:up` share the `postgres` service and its data.
+- The Docker stack and `npm run db:up` use separate databases; a source registered in one does not exist in the other.

@@ -1,11 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import type {
   DocumentChangesResponse,
   DocumentOrigin,
 } from '@codebase-ai/contracts';
 import { DatabaseService, schema } from '@codebase-ai/server-database';
+import { PathRejectedError } from '../../codebases/errors/path-rejected.error';
 import { DOCUMENT_CHUNKING_VERSIONS } from '../../document-ingestion/constants/chunking-versions';
+import { CollectionRootChangedError } from '../../document-ingestion/errors/collection-root-changed.error';
 import { CollectionDiscoveryService } from '../../document-ingestion/services/collection-discovery.service';
 import { EmbeddingsService } from '../../embeddings/services/embeddings.service';
 import { SOURCE_NOT_FOUND } from '../constants/job-messages';
@@ -54,23 +60,34 @@ export class SourceChangesService {
 
     const present = new Set<string>();
     const counts: DocumentChangesResponse = { new: 0, changed: 0, removed: 0 };
-    for await (const entry of this.discovery.discover({
-      ...collection,
-      origin: collection.origin as DocumentOrigin | null,
-    })) {
-      if (entry.status !== 'included') continue;
-      present.add(entry.relativePath);
-      const row = stored.get(entry.relativePath);
-      if (!row) counts.new++;
-      else if (
-        !isUnchanged(row, {
-          contentHash: entry.contentHash,
-          embeddingModel: this.embeddings.identity,
-          chunkingVersion: DOCUMENT_CHUNKING_VERSIONS[entry.format.id],
-        })
-      ) {
-        counts.changed++;
+    try {
+      for await (const entry of this.discovery.discover({
+        ...collection,
+        origin: collection.origin as DocumentOrigin | null,
+      })) {
+        if (entry.status !== 'included') continue;
+        present.add(entry.relativePath);
+        const row = stored.get(entry.relativePath);
+        if (!row) counts.new++;
+        else if (
+          !isUnchanged(row, {
+            contentHash: entry.contentHash,
+            embeddingModel: this.embeddings.identity,
+            chunkingVersion: DOCUMENT_CHUNKING_VERSIONS[entry.format.id],
+          })
+        ) {
+          counts.changed++;
+        }
       }
+    } catch (error) {
+      // Both messages are fixed text without paths.
+      if (
+        error instanceof CollectionRootChangedError ||
+        error instanceof PathRejectedError
+      ) {
+        throw new ConflictException(error.message);
+      }
+      throw error;
     }
     counts.removed = rows.filter(
       (row) => row.status === 'indexed' && !present.has(row.relativePath),
