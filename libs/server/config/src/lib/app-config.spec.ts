@@ -268,6 +268,24 @@ describe('loadConfig', () => {
     });
   });
 
+  describe('privacy', () => {
+    it('keeps external disclosure off by default', () => {
+      expect(loadConfig({}).privacy).toEqual({
+        externalDisclosureEnabled: false,
+      });
+    });
+
+    it('enables external disclosure only for the exact value true', () => {
+      expect(
+        loadConfig({ EXTERNAL_DISCLOSURE_ENABLED: 'true' }).privacy
+          .externalDisclosureEnabled,
+      ).toBe(true);
+      expect(() => loadConfig({ EXTERNAL_DISCLOSURE_ENABLED: '1' })).toThrow(
+        ConfigError,
+      );
+    });
+  });
+
   describe('retrieval', () => {
     it('uses documented defaults', () => {
       expect(loadConfig({}).retrieval).toEqual({

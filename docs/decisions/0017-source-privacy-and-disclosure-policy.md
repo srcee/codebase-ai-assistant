@@ -1,6 +1,6 @@
 # 0017: Source privacy and disclosure policy
 
-Status: proposed
+Status: accepted
 
 ## Context
 

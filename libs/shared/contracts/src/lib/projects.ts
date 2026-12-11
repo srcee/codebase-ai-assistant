@@ -1,4 +1,5 @@
 import type { IndexJobResponse } from './index-jobs';
+import type { PrivacyMode } from './privacy';
 
 export interface CreateProjectRequest {
   name: string;
@@ -19,6 +20,10 @@ export interface ProjectResponse {
   name: string;
   description: string | null;
   sourceIds: string[];
+  /** `shareable` only when the project has sources and all of them are shareable. */
+  effectiveMode: PrivacyMode;
+  shareableSourceCount: number;
+  localSourceCount: number;
   createdAt: string;
   updatedAt: string;
 }

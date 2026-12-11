@@ -1,3 +1,4 @@
+import type { PrivacyMode } from './privacy';
 import type { SourceStatus } from './locators';
 
 export type CodebaseStatus = SourceStatus;
@@ -15,6 +16,7 @@ export interface CodebaseResponse {
   /** Forward-slash path relative to its allowed root; null if no configured root contains it any more. */
   relativePath: string | null;
   status: CodebaseStatus;
+  privacyMode: PrivacyMode;
   lastIndexedCommit: string | null;
   createdAt: string;
   updatedAt: string;

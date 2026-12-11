@@ -62,6 +62,9 @@ describeWithDatabase('projects API', (baseUrl) => {
         name: request.name,
         description: request.description,
         sourceIds: [],
+        effectiveMode: 'local',
+        shareableSourceCount: 0,
+        localSourceCount: 0,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -98,6 +101,31 @@ describeWithDatabase('projects API', (baseUrl) => {
         [first.id, []],
         [second.id, [source.id]],
       ]);
+    });
+
+    it('derives the effective mode from its sources', async () => {
+      const shareable = await sourceFactory.create(
+        { privacyMode: 'shareable' },
+        dbOptions(),
+      );
+      const local = await newSource();
+      const project = await createProject();
+
+      await replaceSources(project.id, [shareable.id]).expect(200);
+      expect((await api().get(`/projects/${project.id}`)).body).toMatchObject({
+        effectiveMode: 'shareable',
+        shareableSourceCount: 1,
+        localSourceCount: 0,
+      });
+
+      await replaceSources(project.id, [shareable.id, local.id]).expect(200);
+      const [listed] = (await api().get('/projects').expect(200))
+        .body as ProjectResponse[];
+      expect(listed).toMatchObject({
+        effectiveMode: 'local',
+        shareableSourceCount: 1,
+        localSourceCount: 1,
+      });
     });
 
     it('gets a project by id', async () => {
@@ -261,6 +289,10 @@ describeWithDatabase('projects API', (baseUrl) => {
         { name: faker.lorem.word(), description: faker.string.alpha(2001) },
       ],
       ['unknown field', { name: faker.lorem.word(), sourceIds: [] }],
+      [
+        'a privacy mode',
+        { name: faker.lorem.word(), effectiveMode: 'shareable' },
+      ],
     ])('rejects a create with %s', async (_label, body) => {
       await api().post('/projects').send(body).expect(400);
       await api().get('/projects').expect(200).expect([]);
@@ -270,6 +302,7 @@ describeWithDatabase('projects API', (baseUrl) => {
       ['a null name', { name: null }],
       ['an empty name', { name: ' ' }],
       ['an unknown field', { kind: 'other' }],
+      ['a privacy mode', { effectiveMode: 'shareable' }],
     ])('rejects an update with %s', async (_label, body) => {
       const created = await createProject();
       await api().patch(`/projects/${created.id}`).send(body).expect(400);

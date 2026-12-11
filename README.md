@@ -214,6 +214,7 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 - **Path policy:** sources must sit inside allowed roots (your home directory by default); links that escape them are rejected.
 - **Secrets stay out:** secret filenames, `.env` files, keys, and secret-looking content are never indexed, and logs never contain code, prompts, or tokens.
 - **Untrusted input:** indexed files are treated as possible prompt injection and are never placed in the system prompt.
+- **Source privacy modes:** every source is `local` (private) unless you change it. `shareable` marks a source as allowed to go to an external destination, but nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the source is shareable. Nothing in this release sends content anywhere yet; the setting only prepares the policy that later features go through. See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md).
 
 ## 🗺️ Roadmap
 
@@ -405,6 +406,21 @@ A project groups sources (code repositories and document collections) so one sea
 </details>
 
 <details>
+<summary><b>Source privacy</b></summary>
+
+Every source (code repository or document collection) has a `privacyMode`: `local` (default) or `shareable`. Responses for codebases and document collections include it. A project's `effectiveMode` is `shareable` only when it has sources and all of them are shareable; its `shareableSourceCount` and `localSourceCount` say how many are which. Registration, update, sync, and upload requests never accept a mode (`400` for a body field).
+
+| Endpoint                        | Body                     | Success                                                                                                          |
+| ------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| `PUT /sources/:id/privacy-mode` | `{ mode, confirmName? }` | `200` with `{ id, privacyMode, privacyModeChangedAt }`; `shareable` needs `confirmName` equal to the source name |
+
+- Changing to `local` is immediate and needs no confirmation. Content already disclosed cannot be recalled.
+- Failure modes: `400` a wrong or missing `confirmName` for `shareable`, an unknown mode, an unknown field, or a malformed id; `404` unknown source; `503` no `DATABASE_URL`.
+- The log line holds the source id and both modes, never the name.
+
+</details>
+
+<details>
 <summary><b>Document collections</b></summary>
 
 A document collection is product documentation (specs, permission matrices, wiki exports) that is indexed next to code. It comes from a local folder or from uploads. A folder is mirrored, never copied: "Pull latest" re-indexes what changed. Folders can only be registered inside `ALLOWED_DOCUMENT_ROOTS` (same path rules as repositories, no `.git` needed). Uploaded originals are kept in a local content-addressed store under `DATA_DIR` (default `.local/data`, gitignored) so they can be re-indexed after a model or chunking change. See [decision 0010](docs/decisions/0010-document-storage-and-sync.md), [0011](docs/decisions/0011-parsing-worker-pool.md), and [0014](docs/decisions/0014-text-document-chunking.md).
@@ -584,6 +600,7 @@ Configuration is validated at startup; invalid values stop the API. See [.env.ex
 | `CHUNK_MAX_CHARS`                                                                                              | `2000`                    | Largest chunk in characters (200 to 20000)                                              |
 | `CHUNK_OVERLAP_CHARS`                                                                                          | `200`                     | Overlap between windows of a split symbol; must be below `CHUNK_MAX_CHARS`              |
 | `INDEXING_EMBED_CONCURRENCY`                                                                                   | `2`                       | Files embedded in parallel within one index job (1 to 8, below the pool size)           |
+| `EXTERNAL_DISCLOSURE_ENABLED`                                                                                  | `false`                   | Master switch: `true` lets `shareable` sources go to external clients                   |
 | `RETRIEVAL_CANDIDATE_LIMIT`                                                                                    | `40`                      | Chunks each search contributes before fusion (1 to 200)                                 |
 | `RETRIEVAL_MAX_CHUNKS`                                                                                         | `8`                       | Most chunks returned (1 to 50, not above the candidate limit)                           |
 | `RETRIEVAL_MAX_CONTEXT_CHARS`                                                                                  | `12000`                   | Most characters of chunk content returned; at least `CHUNK_MAX_CHARS`                   |

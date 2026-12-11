@@ -178,6 +178,8 @@ Use hybrid retrieval: PostgreSQL full-text search catches exact identifiers and 
 
 Repository source code, chunks, embeddings, prompts containing repository content, chat history containing code, and summaries derived from private source must not be sent to hosted AI or other remote services. V1 uses local inference for all repositories.
 
+Each source has a privacy mode (decision 0017). `local` is the default: its content never leaves the machine. `shareable` content may be disclosed to an external destination only through `DisclosurePolicyService`, and only when `EXTERNAL_DISCLOSURE_ENABLED=true` (default `false`). A source becomes `shareable` only through `PUT /sources/:id/privacy-mode` with the source name typed back. Embeddings and the API's own egress stay local-only for every source.
+
 - No hosted LLM or embedding providers in V1; no automatic remote fallback.
 - Configure the local inference endpoint explicitly and reject remote endpoints by default. If the local model is unavailable, return a clear error.
 - Centralize provider policy in a privacy module so later provider support cannot bypass checks.
@@ -187,7 +189,7 @@ Repository source code, chunks, embeddings, prompts containing repository conten
 - Do not log source code, embeddings, secrets, complete prompts, or raw request payloads. Logs should contain identifiers, timings, status, and sanitized errors only.
 - Review telemetry and dependency behavior; disable nonessential telemetry where possible and document any network access.
 - Keep credentials out of source control. Validate environment configuration on startup and fail closed when privacy settings are invalid.
-  Future hosted AI support is a separate, explicit scope change. It should require per-repository privacy classification, a central egress gateway, opt-in consent, and tests proving that private content and mixed-repository context cannot reach hosted providers. A browser-supplied “public” flag is not sufficient authorization.
+  Hosted AI support is a separate, explicit scope change. It must use `DisclosurePolicyService` and add tests proving that private content and mixed-source context cannot reach hosted providers. A browser-supplied “public” flag is not sufficient authorization.
 
 ## 12. API Sketch
 

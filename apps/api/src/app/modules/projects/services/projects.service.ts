@@ -9,7 +9,10 @@ import type { ProjectResponse } from '@codebase-ai/contracts';
 import { DatabaseService, schema } from '@codebase-ai/server-database';
 import type { CreateProjectDto } from '../dto/create-project.dto';
 import type { UpdateProjectDto } from '../dto/update-project.dto';
-import { toProjectResponse } from '../mappers/to-project-response';
+import {
+  type ProjectSource,
+  toProjectResponse,
+} from '../mappers/to-project-response';
 
 const { projects, projectSources, sources } = schema;
 
@@ -38,19 +41,21 @@ export class ProjectsService {
       db
         .select({
           projectId: projectSources.projectId,
-          sourceId: projectSources.sourceId,
+          id: sources.id,
+          privacyMode: sources.privacyMode,
         })
         .from(projectSources)
-        .orderBy(asc(projectSources.sourceId)),
+        .innerJoin(sources, eq(sources.id, projectSources.sourceId))
+        .orderBy(asc(sources.id)),
     ]);
-    const sourceIdsByProject = new Map<string, string[]>();
-    for (const link of links) {
-      const ids = sourceIdsByProject.get(link.projectId) ?? [];
-      ids.push(link.sourceId);
-      sourceIdsByProject.set(link.projectId, ids);
+    const sourcesByProject = new Map<string, ProjectSource[]>();
+    for (const { projectId, ...source } of links) {
+      const linked = sourcesByProject.get(projectId) ?? [];
+      linked.push(source);
+      sourcesByProject.set(projectId, linked);
     }
     return rows.map((row) =>
-      toProjectResponse(row, sourceIdsByProject.get(row.id) ?? []),
+      toProjectResponse(row, sourcesByProject.get(row.id) ?? []),
     );
   }
 
@@ -60,7 +65,7 @@ export class ProjectsService {
       .from(projects)
       .where(eq(projects.id, id));
     if (!row) throw new NotFoundException('Project not found.');
-    return toProjectResponse(row, await this.sourceIdsOf(id));
+    return toProjectResponse(row, await this.sourcesOf(id));
   }
 
   async update(
@@ -80,7 +85,7 @@ export class ProjectsService {
       .where(eq(projects.id, id))
       .returning();
     if (!row) throw new NotFoundException('Project not found.');
-    return toProjectResponse(row, await this.sourceIdsOf(id));
+    return toProjectResponse(row, await this.sourcesOf(id));
   }
 
   /** Links cascade; the sources themselves are kept. */
@@ -132,15 +137,15 @@ export class ProjectsService {
     this.logger.log(
       `Project sources replaced id=${id} sources=${sourceIds.length}`,
     );
-    return toProjectResponse(row, await this.sourceIdsOf(id));
+    return toProjectResponse(row, await this.sourcesOf(id));
   }
 
-  private async sourceIdsOf(projectId: string): Promise<string[]> {
-    const rows = await this.database.db
-      .select({ sourceId: projectSources.sourceId })
+  private sourcesOf(projectId: string): Promise<ProjectSource[]> {
+    return this.database.db
+      .select({ id: sources.id, privacyMode: sources.privacyMode })
       .from(projectSources)
+      .innerJoin(sources, eq(sources.id, projectSources.sourceId))
       .where(eq(projectSources.projectId, projectId))
-      .orderBy(asc(projectSources.sourceId));
-    return rows.map((row) => row.sourceId);
+      .orderBy(asc(sources.id));
   }
 }

@@ -9,6 +9,9 @@ export const columns = {
   origin: text('origin'),
   canonicalPath: text('canonical_path').unique(),
   privacyMode: text('privacy_mode').notNull().default('local'),
+  privacyModeChangedAt: timestamp('privacy_mode_changed_at', {
+    withTimezone: true,
+  }),
   status: text('status').notNull().default('registered'),
   lastIndexedCommit: text('last_indexed_commit'),
   createdAt: createdAt(),

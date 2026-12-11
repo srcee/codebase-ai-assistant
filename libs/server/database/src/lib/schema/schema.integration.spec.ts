@@ -361,9 +361,30 @@ describeWithDatabase('database schema', (url) => {
       { kind: 'document_collection', origin: 'folder', canonicalPath: null },
     ],
     ['a code repository without a path', { canonicalPath: null }],
+    ['an unknown privacy mode', { privacyMode: 'public' }],
   ])('rejects a source with %s', async (_label, values) => {
     const error = await failure(sourceFactory.create(values, create()));
     expect(error.code).toBe('23514');
+  });
+
+  it('defaults new sources to local without a change time', async () => {
+    const [row] = await handle.db
+      .insert(sources)
+      .values({
+        name: faker.word.noun(),
+        canonicalPath: faker.system.directoryPath(),
+      })
+      .returning();
+    expect(row.privacyMode).toBe('local');
+    expect(row.privacyModeChangedAt).toBeNull();
+  });
+
+  it('accepts the shareable privacy mode', async () => {
+    const source = await sourceFactory.create(
+      { privacyMode: 'shareable' },
+      create(),
+    );
+    expect(source.privacyMode).toBe('shareable');
   });
 
   it('accepts upload collections without a path', async () => {

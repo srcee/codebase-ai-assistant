@@ -1,0 +1,25 @@
+meta {
+  name: Set privacy mode
+  type: http
+  seq: 1
+}
+
+put {
+  url: {{baseUrl}}/sources/{{codebaseId}}/privacy-mode
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "mode": "local"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Use { "mode": "shareable", "confirmName": "<source name>" } to make a source shareable.
+}

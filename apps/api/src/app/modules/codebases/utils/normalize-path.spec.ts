@@ -8,7 +8,9 @@ import {
 
 const itOnWindows = process.platform === 'win32' ? it : it.skip;
 const segment = () => faker.word.noun();
-const absolute = (...parts: string[]) => resolve(sep, ...parts);
+// resolve() keeps the drive-letter case of the working directory, which tools launch in either case.
+const absolute = (...parts: string[]) =>
+  resolve(sep, ...parts).replace(/^[a-z]:/, (drive) => drive.toUpperCase());
 
 describe('isLocalAbsolutePath', () => {
   it('accepts an absolute local path', () => {

@@ -102,6 +102,7 @@ describeWithDatabase('document collections API', (baseUrl) => {
         origin: 'folder',
         relativePath: 'nested/deep',
         status: 'registered',
+        privacyMode: 'local',
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -236,6 +237,19 @@ describeWithDatabase('document collections API', (baseUrl) => {
       [
         'a relative path',
         () => ({ name: 'specs', origin: 'folder', path: 'specs' }),
+      ],
+      [
+        'a privacy mode on a folder',
+        () => ({
+          name: 'specs',
+          origin: 'folder',
+          path: join(documentsRoot, 'specs'),
+          privacyMode: 'shareable',
+        }),
+      ],
+      [
+        'a privacy mode on an upload collection',
+        () => ({ name: 'uploads', origin: 'upload', privacyMode: 'shareable' }),
       ],
     ])('rejects %s with 400', async (_, body) => {
       await register(body()).expect(400);

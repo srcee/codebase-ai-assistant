@@ -5,6 +5,7 @@ Local-first Codebase RAG Assistant that also indexes project documentation (docu
 ## Privacy and security (non-negotiable)
 
 - Repository source, chunks, embeddings, prompts with code, and chat history stay local. No hosted LLM/embedding APIs, remote vector stores, telemetry, or fallback providers. If local inference is unavailable, fail clearly.
+- Source content never leaves the machine for `local` sources (the default). `shareable` sources may be disclosed only through `DisclosurePolicyService` (privacy module) and only with `EXTERNAL_DISCLOSURE_ENABLED=true`. Pass its result to retrieval as the SQL scope. Sources never accept a privacy mode at registration, update, sync, or upload; only `PUT /sources/:id/privacy-mode` changes it (decision 0017). Embeddings stay local for every source.
 - All outbound HTTP goes through `EgressHttpClient` (privacy module), which only reaches the loopback inference origin. Never use `fetch`, `node:http(s)`, `undici`, or `axios` elsewhere (lint enforces this). Adding a runtime must never relax `INFERENCE_PROVIDER=local` or the loopback URL policy.
 - Never log source code, embeddings, secrets, full prompts, or raw request payloads. Log identifiers, timings, status, and sanitized errors only.
 - Never expose connection strings or passwords in errors, health output, or logs.
