@@ -27,12 +27,14 @@ import { ConversationList } from './components/conversation-list';
 import { HealthProblems, HealthStatus } from './components/health-banner';
 import { MessageList } from './components/message-list';
 import { ScopePicker } from './components/scope-picker';
+import { ScopeSummary } from './components/scope-summary';
 import { SourcesView } from './components/sources-view';
 import { ThemeControls } from './components/theme-controls';
 import { useChat } from './hooks/use-chat';
 import { useConversations } from './hooks/use-conversations';
 import { useHealth } from './hooks/use-health';
 import { useScopes } from './hooks/use-scopes';
+import { useSharingEnabled } from './hooks/use-settings';
 import type { ChatScope } from './types/chat-scope';
 
 type View = 'chat' | 'sources';
@@ -45,6 +47,7 @@ const VIEWS: { id: View; label: string; Icon: typeof IconDatabase }[] = [
 export function App() {
   const health = useHealth();
   const scopes = useScopes();
+  const sharingEnabled = useSharingEnabled();
   const conversations = useConversations();
   const chat = useChat(conversations.refresh);
   const [scope, setScope] = useState<ChatScope | null>(null);
@@ -137,6 +140,13 @@ export function App() {
                   value={scope}
                   onChange={setScope}
                 />
+                <ScopeSummary
+                  scope={scope}
+                  projects={scopes.projects}
+                  codebases={scopes.codebases}
+                  collections={scopes.collections}
+                  sharingEnabled={sharingEnabled}
+                />
                 <Button
                   variant="light"
                   leftSection={<IconPlus size={16} />}
@@ -176,6 +186,7 @@ export function App() {
               <SourcesView
                 codebases={scopes.codebases}
                 collections={scopes.collections}
+                sharingEnabled={sharingEnabled}
                 onChanged={scopes.reload}
                 onDeleted={deleteSource}
               />

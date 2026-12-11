@@ -417,6 +417,8 @@ Every source (code repository or document collection) has a `privacyMode`: `loca
 - Changing to `local` is immediate and needs no confirmation. Content already disclosed cannot be recalled.
 - Failure modes: `400` a wrong or missing `confirmName` for `shareable`, an unknown mode, an unknown field, or a malformed id; `404` unknown source; `503` no `DATABASE_URL`.
 - The log line holds the source id and both modes, never the name.
+- `GET /settings` returns `{ "externalDisclosureEnabled": boolean }` (token required) so the web UI can tell whether sharing is switched on. It carries no paths or other configuration.
+- In the web UI, each source shows a Private or Public badge in the Sources view, the scope picker, and a project summary ("n of m sources public"). "Make public" opens a dialog that says where content may go and requires typing the source name. "Make private" applies at once. While `EXTERNAL_DISCLOSURE_ENABLED` is off, a hint says sharing is disabled on this machine; a failed settings read is treated the same way.
 
 </details>
 

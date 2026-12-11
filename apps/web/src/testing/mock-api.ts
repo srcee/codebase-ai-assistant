@@ -1,5 +1,8 @@
 import type { ChatStreamEvent } from '@codebase-ai/contracts';
-import { healthResponseFactory } from '@codebase-ai/shared-testing';
+import {
+  healthResponseFactory,
+  settingsResponseFactory,
+} from '@codebase-ai/shared-testing';
 import { vi } from 'vitest';
 import { FakeXhr } from './fake-xhr';
 
@@ -43,6 +46,7 @@ export function eventStream(
 export function mockApi(routes: Record<string, Handler>) {
   const all: Record<string, Handler> = {
     'GET /health': () => json(200, healthResponseFactory.build()),
+    'GET /settings': () => json(200, settingsResponseFactory.build()),
     'GET /projects': () => json(200, []),
     'GET /codebases': () => json(200, []),
     'GET /document-collections': () => json(200, []),

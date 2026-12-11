@@ -25,7 +25,7 @@ const scopes = {
 
 const chooseScope = async (value: string) => {
   const select = await screen.findByLabelText('Ask about');
-  await screen.findByRole('option', { name: project.name });
+  await screen.findByRole('option', { name: `${project.name} (private)` });
   fireEvent.change(select, { target: { value } });
 };
 
@@ -85,12 +85,12 @@ describe('App', () => {
     it('groups projects, repositories, and document collections', async () => {
       mockApi(scopes);
       render(<App />);
-      await screen.findByRole('option', { name: project.name });
+      await screen.findByRole('option', { name: `${project.name} (private)` });
 
       const groups: [string, string][] = [
-        ['Projects', project.name],
-        ['Repositories', codebase.name],
-        ['Document collections', collection.name],
+        ['Projects', `${project.name} (private)`],
+        ['Repositories', `${codebase.name} (private)`],
+        ['Document collections', `${collection.name} (private)`],
       ];
       for (const [label, name] of groups) {
         const group = screen.getByRole('group', { name: label });

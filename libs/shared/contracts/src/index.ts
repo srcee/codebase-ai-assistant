@@ -8,3 +8,4 @@ export * from './lib/pagination';
 export * from './lib/privacy';
 export * from './lib/projects';
 export * from './lib/search';
+export * from './lib/settings';

@@ -1,4 +1,8 @@
-import type { DocumentOrigin, SourceStatus } from '@codebase-ai/contracts';
+import type {
+  DocumentOrigin,
+  PrivacyMode,
+  SourceStatus,
+} from '@codebase-ai/contracts';
 import {
   Alert,
   Badge,
@@ -26,6 +30,8 @@ import { ChangesBadge } from './changes-badge';
 import { CollectionDocuments } from './collection-documents';
 import { ConfirmButton } from './confirm-button';
 import { IndexJobStatus } from './index-job-status';
+import { PrivacyBadge } from './privacy-badge';
+import { PrivacyControl } from './privacy-control';
 import classes from './source-card.module.css';
 
 // Undefined uses the theme accent.
@@ -42,6 +48,9 @@ interface SourceCardProps {
   /** Path relative to its allowed root; null for uploads or a root that is gone. */
   relativePath: string | null;
   status: SourceStatus;
+  privacyMode: PrivacyMode;
+  /** Null while the setting is loading. */
+  sharingEnabled: boolean | null;
   origin?: DocumentOrigin;
   onChanged: () => void;
   onDeleted: (id: string) => void;
@@ -52,6 +61,8 @@ export function SourceCard({
   name,
   relativePath,
   status,
+  privacyMode,
+  sharingEnabled,
   origin,
   onChanged,
   onDeleted,
@@ -96,6 +107,7 @@ export function SourceCard({
               >
                 {status}
               </Badge>
+              <PrivacyBadge mode={privacyMode} />
               {source.kind === 'collection' && (
                 <ChangesBadge
                   collectionId={source.id}
@@ -140,6 +152,15 @@ export function SourceCard({
             {shownError}
           </Alert>
         )}
+      </Card.Section>
+      <Card.Section withBorder inheritPadding py="sm">
+        <PrivacyControl
+          id={source.id}
+          name={name}
+          privacyMode={privacyMode}
+          sharingEnabled={sharingEnabled}
+          onChanged={onChanged}
+        />
       </Card.Section>
       {origin === 'upload' && (
         <Card.Section withBorder inheritPadding py="sm">

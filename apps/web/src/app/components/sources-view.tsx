@@ -21,6 +21,8 @@ import classes from './sources-view.module.css';
 interface SourcesViewProps {
   codebases: CodebaseResponse[];
   collections: DocumentCollectionResponse[];
+  /** Null while the setting is loading. */
+  sharingEnabled: boolean | null;
   onChanged: () => void;
   onDeleted: (id: string) => void;
 }
@@ -82,6 +84,7 @@ function SourceSection({
 export function SourcesView({
   codebases,
   collections,
+  sharingEnabled,
   onChanged,
   onDeleted,
 }: SourcesViewProps) {
@@ -104,6 +107,8 @@ export function SourcesView({
               name={codebase.name}
               relativePath={codebase.relativePath}
               status={codebase.status}
+              privacyMode={codebase.privacyMode}
+              sharingEnabled={sharingEnabled}
               onChanged={onChanged}
               onDeleted={onDeleted}
             />
@@ -127,6 +132,8 @@ export function SourcesView({
               name={collection.name}
               relativePath={collection.relativePath}
               status={collection.status}
+              privacyMode={collection.privacyMode}
+              sharingEnabled={sharingEnabled}
               origin={collection.origin}
               onChanged={onChanged}
               onDeleted={onDeleted}
