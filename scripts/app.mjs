@@ -12,7 +12,7 @@ const compose = ['compose', '--file', 'docker-compose.app.yml'];
 const defaults = {
   EMBEDDING_MODEL: 'nomic-embed-text',
   CHAT_MODEL: 'qwen2.5-coder:7b',
-  WEB_PORT: '8080',
+  WEB_PORT: '28731',
 };
 
 function fail(message) {

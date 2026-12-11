@@ -28,7 +28,7 @@ services:
     image: codebase-ai-assistant/web:local
     restart: unless-stopped
     ports:
-      - '127.0.0.1:${WEB_PORT:-8080}:8080'
+      - '127.0.0.1:${WEB_PORT:-28731}:8080'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     volumes:

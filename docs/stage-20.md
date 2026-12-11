@@ -50,7 +50,7 @@ The stage ships in four slices, one PR each. Each slice leaves the product worki
 
 1. `apps/mcp` (Nx Node app, tag `scope:server`). Add `@modelcontextprotocol/sdk`, pinned exactly.
 2. Config:
-   - `CAA_API_URL`: default `http://localhost:8080/api`, checked with the shared loopback function.
+   - `CAA_API_URL`: default `http://localhost:28731/api`, checked with the shared loopback function.
    - `CAA_API_TOKEN_FILE`: optional, read for each request.
    - Invalid config exits with a fixed message on stderr.
 3. `api-client`:
