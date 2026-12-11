@@ -1,4 +1,8 @@
-import type { CodebaseResponse, CodebaseStatus } from '@codebase-ai/contracts';
+import type {
+  CodebaseResponse,
+  CodebaseStatus,
+  PrivacyMode,
+} from '@codebase-ai/contracts';
 import type { schema } from '@codebase-ai/server-database';
 
 type CodebaseRow = typeof schema.sources.$inferSelect;
@@ -13,6 +17,7 @@ export function toCodebaseResponse(
     name: row.name,
     relativePath,
     status: row.status as CodebaseStatus,
+    privacyMode: row.privacyMode as PrivacyMode,
     lastIndexedCommit: row.lastIndexedCommit,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

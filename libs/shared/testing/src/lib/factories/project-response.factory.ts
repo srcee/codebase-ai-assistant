@@ -10,6 +10,9 @@ export const projectResponseFactory = Factory.define<ProjectResponse>(
       name: `${faker.word.noun()}-${sequence}`,
       description: faker.lorem.sentence(),
       sourceIds: [faker.string.uuid()],
+      effectiveMode: 'local',
+      shareableSourceCount: 0,
+      localSourceCount: 1,
       createdAt: createdAt.toISOString(),
       updatedAt: faker.date
         .between({ from: createdAt, to: new Date() })

@@ -17,7 +17,10 @@ export const constraints = (table: Columns) => [
     'sources_canonical_path_check',
     sql`(${table.origin} is not distinct from 'upload') = (${table.canonicalPath} is null)`,
   ),
-  check('sources_privacy_mode_check', sql`${table.privacyMode} in ('local')`),
+  check(
+    'sources_privacy_mode_check',
+    sql`${table.privacyMode} in ('local', 'shareable')`,
+  ),
   check(
     'sources_status_check',
     sql`${table.status} in ('registered', 'indexing', 'ready', 'failed')`,

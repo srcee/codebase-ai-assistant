@@ -1,5 +1,6 @@
 import type { IndexJobResponse } from './index-jobs';
 import type { SourceStatus } from './locators';
+import type { PrivacyMode } from './privacy';
 
 export type DocumentOrigin = 'folder' | 'upload';
 
@@ -26,6 +27,7 @@ export interface DocumentCollectionResponse {
   /** Forward-slash path relative to its allowed document root; null if no configured root contains it any more. */
   relativePath: string | null;
   status: SourceStatus;
+  privacyMode: PrivacyMode;
   createdAt: string;
   updatedAt: string;
 }

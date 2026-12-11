@@ -13,16 +13,23 @@ describe('toDocumentCollectionResponse', () => {
       origin: 'folder',
       relativePath,
       status: 'ready',
+      privacyMode: 'local',
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     });
   });
 
-  it('never exposes the canonical path or the privacy mode', () => {
+  it('reports the privacy mode of the source', () => {
+    const row = folderCollectionFactory.build({ privacyMode: 'shareable' });
+    expect(toDocumentCollectionResponse(row, null).privacyMode).toBe(
+      'shareable',
+    );
+  });
+
+  it('never exposes the canonical path', () => {
     const row = folderCollectionFactory.build();
     const response = toDocumentCollectionResponse(row, null);
     assertNotLeaked(response, String(row.canonicalPath));
-    expect(response).not.toHaveProperty('privacyMode');
     expect(response.relativePath).toBeNull();
   });
 });

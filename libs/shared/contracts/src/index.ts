@@ -5,5 +5,6 @@ export * from './lib/document-collections';
 export * from './lib/index-jobs';
 export * from './lib/locators';
 export * from './lib/pagination';
+export * from './lib/privacy';
 export * from './lib/projects';
 export * from './lib/search';

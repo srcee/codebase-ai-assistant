@@ -434,6 +434,25 @@ describeWithDatabase('document uploads', (baseUrl) => {
         .expect(400);
     });
 
+    it('rejects a privacy mode field and keeps the collection local', async () => {
+      const id = await createUploadCollection();
+      await api()
+        .post(`/document-collections/${id}/documents`)
+        .field('privacyMode', 'shareable')
+        .field('path', 'a.md')
+        .attach('file', Buffer.from('x'), 'upload.bin')
+        .expect(400);
+      await api()
+        .post(`/document-collections/${id}/sync`)
+        .send({ privacyMode: 'shareable' });
+      await runner().whenIdle();
+      const [row] = await handle.db
+        .select({ privacyMode: sources.privacyMode })
+        .from(sources)
+        .where(eq(sources.id, id));
+      expect(row.privacyMode).toBe('local');
+    });
+
     it('rejects folder collections and unknown ids', async () => {
       const folder = join(box.root, 'docs');
       mkdirSync(folder, { recursive: true });

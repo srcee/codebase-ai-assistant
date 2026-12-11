@@ -28,6 +28,7 @@ export const sourceFactory = Factory.define<SourceRow, DatabaseTransientParams>(
       origin: null,
       canonicalPath: `/synthetic/${name}`,
       privacyMode: 'local',
+      privacyModeChangedAt: null,
       status: 'registered',
       lastIndexedCommit: null,
       createdAt,

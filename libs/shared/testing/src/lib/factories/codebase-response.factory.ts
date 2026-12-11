@@ -18,6 +18,7 @@ export const codebaseResponseFactory = Factory.define<CodebaseResponse>(
       name,
       relativePath: name,
       status: faker.helpers.arrayElement(STATUSES),
+      privacyMode: 'local',
       lastIndexedCommit: faker.git.commitSha(),
       createdAt: createdAt.toISOString(),
       updatedAt: faker.date

@@ -183,6 +183,7 @@ const envSchema = z
       .max(1000)
       .default(100),
     RETRIEVAL_DEBUG_ENDPOINT: disabledByDefaultFlag,
+    EXTERNAL_DISCLOSURE_ENABLED: disabledByDefaultFlag,
     CHAT_MAX_QUESTION_CHARS: z.coerce
       .number()
       .int()
@@ -299,6 +300,7 @@ export interface AppConfig {
   parsing: ParsingConfig;
   indexing: IndexingConfig;
   retrieval: RetrievalConfig;
+  privacy: PrivacyConfig;
   chat: ChatConfig;
 }
 
@@ -375,6 +377,11 @@ export interface RetrievalConfig {
   hnswEfSearch: number;
   /** Exposes POST /search for inspecting retrieval. */
   debugEndpoint: boolean;
+}
+
+export interface PrivacyConfig {
+  /** Master switch: while false, no source content may be disclosed, whatever the source modes are. */
+  externalDisclosureEnabled: boolean;
 }
 
 export interface ChatConfig {
@@ -491,6 +498,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       hnswEfSearch: e.RETRIEVAL_HNSW_EF_SEARCH,
       debugEndpoint: e.RETRIEVAL_DEBUG_ENDPOINT,
     },
+    privacy: { externalDisclosureEnabled: e.EXTERNAL_DISCLOSURE_ENABLED },
     chat: {
       maxQuestionChars: e.CHAT_MAX_QUESTION_CHARS,
       historyTurns: e.CHAT_HISTORY_TURNS,

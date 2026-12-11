@@ -19,6 +19,7 @@ describe('toCodebaseResponse', () => {
       name: row.name,
       relativePath,
       status: 'ready',
+      privacyMode: 'local',
       lastIndexedCommit: row.lastIndexedCommit,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -31,7 +32,12 @@ describe('toCodebaseResponse', () => {
     expect(response.lastIndexedCommit).toBeNull();
   });
 
-  it('never exposes the canonical path or the privacy mode', () => {
+  it('reports a shareable source', () => {
+    const row = sourceFactory.build({ privacyMode: 'shareable' });
+    expect(toCodebaseResponse(row, null).privacyMode).toBe('shareable');
+  });
+
+  it('never exposes the canonical path', () => {
     const row = sourceFactory.build();
     const response = toCodebaseResponse(row, faker.word.noun());
 
