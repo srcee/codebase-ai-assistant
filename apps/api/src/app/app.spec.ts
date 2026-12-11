@@ -146,7 +146,7 @@ describe('health with a database', () => {
     [
       'the column dimension differs from config',
       databaseHealthFactory.params({
-        embeddingDimensions: 768 + faker.number.int({ min: 1, max: 512 }),
+        embeddingDimensions: 1024 + faker.number.int({ min: 1, max: 512 }),
       }),
     ],
     ['the database is down', databaseHealthFactory.down()],

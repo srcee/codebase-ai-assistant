@@ -8,7 +8,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 /** Must match EMBEDDING_DIMENSIONS; changing it requires a new migration and a re-index. */
-export const EMBEDDING_DIMENSIONS = 768;
+export const EMBEDDING_DIMENSIONS = 1024;
 
 export const tsvector = customType<{ data: string }>({
   dataType: () => 'tsvector',

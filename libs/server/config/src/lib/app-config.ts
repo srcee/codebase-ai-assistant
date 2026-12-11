@@ -99,9 +99,9 @@ const envSchema = z
     INFERENCE_BASE_URL: z.url().default('http://127.0.0.1:11434'),
     INFERENCE_PROVIDER: z.enum(['local']).default('local'),
     INFERENCE_RUNTIME: z.enum(INFERENCE_RUNTIMES).default('ollama'),
-    EMBEDDING_MODEL: z.string().min(1).default('nomic-embed-text'),
+    EMBEDDING_MODEL: z.string().min(1).default('bge-m3'),
     CHAT_MODEL: z.string().min(1).default('qwen2.5-coder:7b'),
-    EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(768),
+    EMBEDDING_DIMENSIONS: z.coerce.number().int().positive().default(1024),
     INFERENCE_TIMEOUT_MS: z.coerce
       .number()
       .int()

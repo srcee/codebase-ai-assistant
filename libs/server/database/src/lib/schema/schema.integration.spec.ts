@@ -266,7 +266,9 @@ describeWithDatabase('database schema', (url) => {
         create(),
       ),
     );
-    expect(error.message).toMatch(/expected 768 dimensions, not 3/);
+    expect(error.message).toMatch(
+      new RegExp(`expected ${EMBEDDING_DIMENSIONS} dimensions, not 3`),
+    );
   });
 
   it('rejects a chunk whose file belongs to another source', async () => {
