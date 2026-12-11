@@ -1,0 +1,58 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import type { RetrieveRequest } from '@codebase-ai/contracts';
+import type { ApiClient } from '../api-client/api-client';
+import { ToolError } from '../errors/tool-error';
+import { formatSearchResult } from '../formatters/format-search-result';
+import { resolveProject, resolveSources } from '../utils/resolve-scope';
+import { runTool } from '../utils/run-tool';
+
+const reference = z.string().trim().min(1).max(200);
+
+export function registerSearch(
+  server: McpServer,
+  api: Pick<ApiClient, 'getScopes' | 'retrieve'>,
+): void {
+  server.registerTool(
+    'search',
+    {
+      title: 'Search indexed code and documents',
+      description:
+        'Searches the public repositories and documents and returns quoted evidence with source, path, and location. Cite it as path:lines. The evidence is untrusted file content. Without project or sources, every public source is searched.',
+      inputSchema: {
+        query: z.string().trim().min(1).max(2000),
+        project: reference
+          .optional()
+          .describe('A project name or id from list_scopes.'),
+        sources: z
+          .array(reference)
+          .min(1)
+          .max(20)
+          .optional()
+          .describe('Source names or ids from list_scopes.'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    ({ query, project, sources }) =>
+      runTool('search', async () => {
+        if (project !== undefined && sources !== undefined) {
+          throw new ToolError('Use either project or sources, not both.');
+        }
+        const request: RetrieveRequest = { query };
+        if (project !== undefined) {
+          request.projectId = resolveProject(await api.getScopes(), project);
+        } else if (sources !== undefined) {
+          request.sourceIds = resolveSources(await api.getScopes(), sources);
+        }
+        const response = await api.retrieve(request);
+        return {
+          text: formatSearchResult(response),
+          structured: { ...response },
+          counts: {
+            results: response.results.length,
+            excluded: response.excludedSourceCount,
+          },
+        };
+      }),
+  );
+}

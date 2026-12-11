@@ -1,6 +1,6 @@
 # 0018: MCP retrieval server
 
-Status: proposed
+Status: accepted
 
 ## Context
 

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "codebase-ai": {
+      "command": "node",
+      "args": ["dist/apps/mcp/main.js"],
+      "env": {
+        "CAA_API_URL": "http://127.0.0.1:3000",
+        "CAA_API_TOKEN_FILE": ".local/api-token.secret"
+      }
+    }
+  }
+}

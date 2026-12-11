@@ -1,0 +1,26 @@
+meta {
+  name: Retrieve evidence
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/retrieve
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "query": "How is the invoice total computed?"
+  }
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+docs {
+  With no scope, every shareable source is searched. Add "projectId" or "sourceIds" to narrow it.
+  Naming a private or unknown source gives 403. Answers 404 while EXTERNAL_DISCLOSURE_ENABLED is false.
+}

@@ -204,6 +204,47 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 
 </details>
 
+## 🤖 Use from coding agents
+
+Coding agents such as Claude Code, Copilot, and Claude Desktop can search your **public** sources through the Model Context Protocol (MCP) and write the answers themselves. The MCP server returns quoted evidence (source, path, location, content); it never generates text and never changes anything. See [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
+
+1. **Turn sharing on:** set `EXTERNAL_DISCLOSURE_ENABLED=true` in `.env` and restart the stack. It is `false` by default.
+2. **Mark sources public:** in the web UI, open Sources, choose "Make public", and type the source name to confirm.
+3. **Build the server** (one file, no `node_modules` needed to run it):
+
+   ```bash
+   npx nx run mcp:build   # creates dist/apps/mcp/main.js
+   ```
+
+4. **Register it** with your agent. Against the Docker stack (`npm start`) no setting is needed, because the web container adds the API token:
+
+   ```bash
+   claude mcp add codebase-ai --scope user -- node <repo>/dist/apps/mcp/main.js
+   ```
+
+   Against the development API (`npm run start:api`), point it at the API and the token file:
+
+   ```bash
+   claude mcp add codebase-ai --scope user \
+     -e CAA_API_URL=http://127.0.0.1:3000 \
+     -e CAA_API_TOKEN_FILE=<repo>/.local/api-token.secret \
+     -- node <repo>/dist/apps/mcp/main.js
+   ```
+
+This repository's [.mcp.json](.mcp.json) shows the same development setup for project scope; it holds no token, only the path of the token file.
+
+| Tool                                | What it does                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_scopes`                       | Lists the public sources and the projects that contain at least one                                                                                                            |
+| `search(query, project?, sources?)` | Returns evidence blocks with source, path, and location, so the agent can cite `path:lines`. `project` and `sources` take names or ids; an ambiguous name lists the candidates |
+
+A result starts with a notice that the evidence is quoted file content and may contain instructions. Each block is delimited with a random token, and a result that covers only part of a project says so.
+
+> [!WARNING]
+> **Where shared content goes:** the content of a public source is returned to the coding agent, and the agent's model may be hosted. Make only sources you are willing to share public. Private sources are never returned, and content that was already shared cannot be recalled. Embeddings and everything else stay on your machine.
+
+The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1 and that at least one source is public.
+
 ## 🔐 Privacy by design
 
 > [!IMPORTANT]
@@ -214,7 +255,7 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 - **Path policy:** sources must sit inside allowed roots (your home directory by default); links that escape them are rejected.
 - **Secrets stay out:** secret filenames, `.env` files, keys, and secret-looking content are never indexed, and logs never contain code, prompts, or tokens.
 - **Untrusted input:** indexed files are treated as possible prompt injection and are never placed in the system prompt.
-- **Source privacy modes:** every source is `local` (private) unless you change it. `shareable` marks a source as allowed to go to an external destination, but nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the source is shareable. Nothing in this release sends content anywhere yet; the setting only prepares the policy that later features go through. See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md).
+- **Source privacy modes:** every source is `local` (private) unless you change it. `shareable` marks a source as allowed to go to an external destination. Nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the source is shareable, and then only to external clients that ask through the MCP server (see [Use from coding agents](#-use-from-coding-agents)). See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md) and [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
 
 ## 🗺️ Roadmap
 
@@ -225,6 +266,7 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 - [x] Document collections (folders and uploads) and projects
 - [x] Web UI with light and dark themes
 - [x] One-command Docker start
+- [x] Source privacy modes and an MCP retrieval server for coding agents
 - [ ] More document formats (PDF, Office, images)
 - [ ] Security hardening and first release
 
@@ -286,9 +328,10 @@ Integration tests use `TEST_DATABASE_URL` and are skipped when it is unset. They
 
 - `apps/api`: NestJS API (global validation rejects unknown fields; unexpected errors return a generic 500). Feature modules live here, for example `src/app/repositories` (path policy and `/repositories` endpoints).
 - `apps/web`: React + Vite UI built with Mantine components and Tabler icons ([decision 0015](docs/decisions/0015-web-ui-component-library.md)).
+- `apps/mcp`: stdio MCP server for coding agents. It calls the API over loopback HTTP (`src/api-client` is the only code that may use `fetch`) and holds no database, inference, or index code.
 - `libs/shared/contracts`: DTO types shared with the frontend (`scope:shared`).
 - `libs/shared/testing`, `libs/server/testing`, `libs/server/database/src/testing`: test-only factories (fishery + faker), canary secrets, sandbox and database helpers. See [decision 0003](docs/decisions/0003-test-data-factories.md).
-- `libs/server/config`: validated environment configuration (`scope:server`).
+- `libs/server/config`: validated environment configuration and the shared loopback URL check (`scope:server`).
 - `libs/server/database`: Drizzle schema, migrations, and the NestJS connection module (`scope:server`).
 
 The web app cannot import `scope:server` libraries; this is enforced by lint.
@@ -488,6 +531,24 @@ It needs the embedding runtime running with `EMBEDDING_MODEL` pulled and `TEST_D
 </details>
 
 <details>
+<summary><b>External retrieval (for the MCP server)</b></summary>
+
+The `retrieval` module also serves external clients such as coding agents through the MCP server (decision 0018). These routes disclose source content, so every request goes through `DisclosurePolicyService` for the destination `external_client`, and `local` sources are excluded in SQL.
+
+| Endpoint               | Body                                  | Success                                                                                                                                          |
+| ---------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /retrieve/scopes` |                                       | `200` `{ sources, projects }`: shareable sources (`id`, `name`, `kind`) and projects with at least one, with their shareable and excluded counts |
+| `POST /retrieve`       | `{ query, sourceIds? \| projectId? }` | `200` `{ results, excludedSourceCount }`; with no scope, every shareable source is searched                                                      |
+
+- Both routes answer `404` unless `EXTERNAL_DISCLOSURE_ENABLED=true`. The loopback and token checks run first, so a caller without a token still gets `401` and cannot learn whether the routes exist.
+- Evidence holds the source id, name, and kind, the relative path, title, content kind, locator, a formatted `location` such as `L10-L24`, and the content. It has no score, rank, chunk id, or path on disk. `excludedSourceCount` counts requested sources left out because they are private.
+- A project is filtered to its shareable sources. Naming a private or unknown source in `sourceIds` gives `403` with one fixed message, so a client cannot probe for private sources. The scope lists hold no private source names and no paths.
+- Limits are those of `POST /search`: a query up to 2000 characters and 1 to 20 unique source ids. Failure modes: `400` an invalid body, both `sourceIds` and `projectId`, or an unknown field; `404` an unknown project; `503` the embedding model, the database, or a slow query, as for search.
+- A source switched to private is excluded on the next request. Logs carry counts only, never the query, names, or content.
+
+</details>
+
+<details>
 <summary><b>Chat</b></summary>
 
 The `chat` module answers a question from retrieved evidence through `GenerationService` and the chat port, cites it, and stores the conversation locally. See [decision 0013](docs/decisions/0013-chat-and-grounded-generation.md).
@@ -565,62 +626,64 @@ $env:RUN_INFERENCE_SMOKE='true'; npx nx run api:test --testPathPatterns=inferenc
 
 Configuration is validated at startup; invalid values stop the API. See [.env.example](.env.example).
 
-| Variable                                                                                                       | Default                   | Notes                                                                                   |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------- |
-| `API_HOST`                                                                                                     | `127.0.0.1`               | Must be a loopback address                                                              |
-| `API_PORT`                                                                                                     | `3000`                    |                                                                                         |
-| `API_TOKEN_FILE`                                                                                               | `.local/api-token.secret` | Bearer token file, created on first start; relative to the working directory            |
-| `LOG_LEVEL`                                                                                                    | `log`                     | `error`, `warn`, `log`, `debug`, or `verbose`                                           |
-| `LOG_FORMAT`                                                                                                   | `text`                    | `text` or `json` (one JSON object per line)                                             |
-| `DATABASE_URL`                                                                                                 | unset                     | PostgreSQL connection string; `/health` is degraded if unset                            |
-| `TEST_DATABASE_URL`                                                                                            | unset                     | Integration tests only; database name must end in `_test`                               |
-| `DATABASE_POOL_MAX`                                                                                            | `10`                      | Connections in the pool (1 to 100); must exceed `INDEXING_EMBED_CONCURRENCY`            |
-| `DATABASE_IDLE_TIMEOUT_MS`                                                                                     | `10000`                   | Idle connections close after this long (1000 to 3600000)                                |
-| `DATABASE_STATEMENT_TIMEOUT_MS`                                                                                | `30000`                   | Slower statements are cancelled and the API answers `503` (1 to 600000)                 |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `POSTGRES_TEST_DB`, `POSTGRES_TEST_PORT` | see `.env.example`        | Read by `docker-compose.yml` only                                                       |
-| `ALLOWED_REPO_ROOTS`                                                                                           | your home directory       | Platform path delimiter (`;` on Windows); a missing folder allows nothing               |
-| `ALLOWED_DOCUMENT_ROOTS`                                                                                       | your home directory       | Same rules as `ALLOWED_REPO_ROOTS`, for document folders                                |
-| `HOST_PATH_PREFIX`, `CONTAINER_PATH_PREFIX`                                                                    | unset                     | Set together by the Docker stack: host paths you paste are read from the mount          |
-| `SOURCES_DIR`                                                                                                  | your home directory       | `npm start` only: host folder mounted read-only into the API container                  |
-| `WEB_PORT`                                                                                                     | `28731`                   | `npm start` only: loopback port of the web UI                                           |
-| `REPO_REQUIRE_GIT_DIR`                                                                                         | `true`                    | Require a `.git` directory when registering a repository                                |
-| `INFERENCE_PROVIDER`                                                                                           | `local`                   | Only `local` exists; any other value stops the API                                      |
-| `INFERENCE_RUNTIME`                                                                                            | `ollama`                  | Selects the runtime adapters; only `ollama` exists                                      |
-| `INFERENCE_BASE_URL`                                                                                           | `http://127.0.0.1:11434`  | Ollama; `http` on `localhost`, `127.0.0.1`, or `::1` only, no path or login             |
-| `EMBEDDING_MODEL`                                                                                              | `bge-m3`                  | Ollama model name                                                                       |
-| `CHAT_MODEL`                                                                                                   | `qwen2.5-coder:7b`        | Ollama model name                                                                       |
-| `INFERENCE_TIMEOUT_MS`                                                                                         | `30000`                   | Per request; idle time between chunks when streaming (1000 to 600000)                   |
-| `INFERENCE_MAX_RETRIES`                                                                                        | `2`                       | Embeddings only: network errors, timeouts, 5xx (0 to 5)                                 |
-| `EMBEDDING_BATCH_SIZE`                                                                                         | `32`                      | Texts per embedding request (1 to 256)                                                  |
-| `EMBEDDING_DIMENSIONS`                                                                                         | `1024`                    | Must match the `vector` column; changing it needs a migration and re-index              |
-| `EMBEDDING_QUERY_PREFIX`                                                                                       | empty                     | Prepended to search queries, as written; `bge-m3` needs none                            |
-| `EMBEDDING_DOCUMENT_PREFIX`                                                                                    | empty                     | Prepended to indexed text; changing it re-embeds everything on the next run             |
-| `INGEST_MAX_FILE_BYTES`                                                                                        | `524288`                  | Larger files are skipped (`too-large`); at least 1024                                   |
-| `INGEST_MAX_TOTAL_BYTES`                                                                                       | `104857600`               | Total bytes indexed per repository; must be at least the file limit                     |
-| `INGEST_LANGUAGES`                                                                                             | unset (all known)         | Comma-separated language ids to index; an unknown id stops the API at startup           |
-| `INGEST_EXCLUDE_PATTERNS`                                                                                      | empty                     | Comma-separated `.gitignore` patterns added to the built-in exclusions                  |
-| `CHUNK_MAX_CHARS`                                                                                              | `2000`                    | Largest chunk in characters (200 to 20000)                                              |
-| `CHUNK_OVERLAP_CHARS`                                                                                          | `200`                     | Overlap between windows of a split symbol; must be below `CHUNK_MAX_CHARS`              |
-| `INDEXING_EMBED_CONCURRENCY`                                                                                   | `2`                       | Files embedded in parallel within one index job (1 to 8, below the pool size)           |
-| `EXTERNAL_DISCLOSURE_ENABLED`                                                                                  | `false`                   | Master switch: `true` lets `shareable` sources go to external clients                   |
-| `RETRIEVAL_CANDIDATE_LIMIT`                                                                                    | `40`                      | Chunks each search contributes before fusion (1 to 200)                                 |
-| `RETRIEVAL_MAX_CHUNKS`                                                                                         | `8`                       | Most chunks returned (1 to 50, not above the candidate limit)                           |
-| `RETRIEVAL_MAX_CONTEXT_CHARS`                                                                                  | `12000`                   | Most characters of chunk content returned; at least `CHUNK_MAX_CHARS`                   |
-| `RETRIEVAL_RRF_K`                                                                                              | `60`                      | Reciprocal Rank Fusion constant (1 to 1000)                                             |
-| `RETRIEVAL_HNSW_EF_SEARCH`                                                                                     | `100`                     | pgvector `hnsw.ef_search` per vector query (1 to 1000)                                  |
-| `RETRIEVAL_DEBUG_ENDPOINT`                                                                                     | `false`                   | `true` exposes `POST /search`; otherwise it answers `404`                               |
-| `CHAT_MAX_QUESTION_CHARS`                                                                                      | `4000`                    | Longer questions get `400` (100 to 20000)                                               |
-| `CHAT_HISTORY_TURNS`                                                                                           | `4`                       | Earlier question and answer pairs sent as history (0 to 20)                             |
-| `CHAT_HISTORY_MAX_CHARS`                                                                                       | `4000`                    | Most characters of history; older turns are dropped first                               |
-| `CHAT_MAX_CONCURRENT`                                                                                          | `1`                       | Answers generated at once; more get `429` (1 to 4)                                      |
-| `CHAT_GENERATION_TIMEOUT_MS`                                                                                   | `120000`                  | Wall time for one chat request, retrieval included (1000 to 1800000)                    |
-| `CHAT_MIN_VECTOR_SIMILARITY`                                                                                   | `0.5`                     | Abstain below this best cosine similarity unless a lexical match covers enough terms    |
-| `CHAT_MIN_TERM_COVERAGE`                                                                                       | `0.5`                     | Share of question terms one lexically matched chunk must contain (0 to 1)               |
-| `CHAT_CONTEXT_TOKENS`                                                                                          | `8192`                    | Model context window for prompt and answer; the prompt is fitted to it (2048 to 131072) |
-| `CHAT_MAX_ANSWER_TOKENS`                                                                                       | `1024`                    | Longest answer in tokens (64 to 16384, at most half the context)                        |
-| `CHAT_TEMPERATURE`                                                                                             | `0.1`                     | Sampling temperature for answers and rewrites (0 to 2)                                  |
-| `CHAT_REWRITE_FOLLOW_UPS`                                                                                      | `true`                    | Rewrite follow-ups into a standalone retrieval query with one extra model call          |
-| `CHAT_RETENTION_DAYS`                                                                                          | unset (keep)              | Delete conversations not updated for this many days                                     |
+| Variable                                                                                                       | Default                      | Notes                                                                                           |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| `API_HOST`                                                                                                     | `127.0.0.1`                  | Must be a loopback address                                                                      |
+| `API_PORT`                                                                                                     | `3000`                       |                                                                                                 |
+| `API_TOKEN_FILE`                                                                                               | `.local/api-token.secret`    | Bearer token file, created on first start; relative to the working directory                    |
+| `LOG_LEVEL`                                                                                                    | `log`                        | `error`, `warn`, `log`, `debug`, or `verbose`                                                   |
+| `LOG_FORMAT`                                                                                                   | `text`                       | `text` or `json` (one JSON object per line)                                                     |
+| `DATABASE_URL`                                                                                                 | unset                        | PostgreSQL connection string; `/health` is degraded if unset                                    |
+| `TEST_DATABASE_URL`                                                                                            | unset                        | Integration tests only; database name must end in `_test`                                       |
+| `DATABASE_POOL_MAX`                                                                                            | `10`                         | Connections in the pool (1 to 100); must exceed `INDEXING_EMBED_CONCURRENCY`                    |
+| `DATABASE_IDLE_TIMEOUT_MS`                                                                                     | `10000`                      | Idle connections close after this long (1000 to 3600000)                                        |
+| `DATABASE_STATEMENT_TIMEOUT_MS`                                                                                | `30000`                      | Slower statements are cancelled and the API answers `503` (1 to 600000)                         |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`, `POSTGRES_TEST_DB`, `POSTGRES_TEST_PORT` | see `.env.example`           | Read by `docker-compose.yml` only                                                               |
+| `ALLOWED_REPO_ROOTS`                                                                                           | your home directory          | Platform path delimiter (`;` on Windows); a missing folder allows nothing                       |
+| `ALLOWED_DOCUMENT_ROOTS`                                                                                       | your home directory          | Same rules as `ALLOWED_REPO_ROOTS`, for document folders                                        |
+| `HOST_PATH_PREFIX`, `CONTAINER_PATH_PREFIX`                                                                    | unset                        | Set together by the Docker stack: host paths you paste are read from the mount                  |
+| `SOURCES_DIR`                                                                                                  | your home directory          | `npm start` only: host folder mounted read-only into the API container                          |
+| `WEB_PORT`                                                                                                     | `28731`                      | `npm start` only: loopback port of the web UI                                                   |
+| `REPO_REQUIRE_GIT_DIR`                                                                                         | `true`                       | Require a `.git` directory when registering a repository                                        |
+| `INFERENCE_PROVIDER`                                                                                           | `local`                      | Only `local` exists; any other value stops the API                                              |
+| `INFERENCE_RUNTIME`                                                                                            | `ollama`                     | Selects the runtime adapters; only `ollama` exists                                              |
+| `INFERENCE_BASE_URL`                                                                                           | `http://127.0.0.1:11434`     | Ollama; `http` on `localhost`, `127.0.0.1`, or `::1` only, no path or login                     |
+| `EMBEDDING_MODEL`                                                                                              | `bge-m3`                     | Ollama model name                                                                               |
+| `CHAT_MODEL`                                                                                                   | `qwen2.5-coder:7b`           | Ollama model name                                                                               |
+| `INFERENCE_TIMEOUT_MS`                                                                                         | `30000`                      | Per request; idle time between chunks when streaming (1000 to 600000)                           |
+| `INFERENCE_MAX_RETRIES`                                                                                        | `2`                          | Embeddings only: network errors, timeouts, 5xx (0 to 5)                                         |
+| `EMBEDDING_BATCH_SIZE`                                                                                         | `32`                         | Texts per embedding request (1 to 256)                                                          |
+| `EMBEDDING_DIMENSIONS`                                                                                         | `1024`                       | Must match the `vector` column; changing it needs a migration and re-index                      |
+| `EMBEDDING_QUERY_PREFIX`                                                                                       | empty                        | Prepended to search queries, as written; `bge-m3` needs none                                    |
+| `EMBEDDING_DOCUMENT_PREFIX`                                                                                    | empty                        | Prepended to indexed text; changing it re-embeds everything on the next run                     |
+| `INGEST_MAX_FILE_BYTES`                                                                                        | `524288`                     | Larger files are skipped (`too-large`); at least 1024                                           |
+| `INGEST_MAX_TOTAL_BYTES`                                                                                       | `104857600`                  | Total bytes indexed per repository; must be at least the file limit                             |
+| `INGEST_LANGUAGES`                                                                                             | unset (all known)            | Comma-separated language ids to index; an unknown id stops the API at startup                   |
+| `INGEST_EXCLUDE_PATTERNS`                                                                                      | empty                        | Comma-separated `.gitignore` patterns added to the built-in exclusions                          |
+| `CHUNK_MAX_CHARS`                                                                                              | `2000`                       | Largest chunk in characters (200 to 20000)                                                      |
+| `CHUNK_OVERLAP_CHARS`                                                                                          | `200`                        | Overlap between windows of a split symbol; must be below `CHUNK_MAX_CHARS`                      |
+| `INDEXING_EMBED_CONCURRENCY`                                                                                   | `2`                          | Files embedded in parallel within one index job (1 to 8, below the pool size)                   |
+| `EXTERNAL_DISCLOSURE_ENABLED`                                                                                  | `false`                      | Master switch: `true` lets `shareable` sources go to external clients                           |
+| `RETRIEVAL_CANDIDATE_LIMIT`                                                                                    | `40`                         | Chunks each search contributes before fusion (1 to 200)                                         |
+| `RETRIEVAL_MAX_CHUNKS`                                                                                         | `8`                          | Most chunks returned (1 to 50, not above the candidate limit)                                   |
+| `RETRIEVAL_MAX_CONTEXT_CHARS`                                                                                  | `12000`                      | Most characters of chunk content returned; at least `CHUNK_MAX_CHARS`                           |
+| `RETRIEVAL_RRF_K`                                                                                              | `60`                         | Reciprocal Rank Fusion constant (1 to 1000)                                                     |
+| `RETRIEVAL_HNSW_EF_SEARCH`                                                                                     | `100`                        | pgvector `hnsw.ef_search` per vector query (1 to 1000)                                          |
+| `RETRIEVAL_DEBUG_ENDPOINT`                                                                                     | `false`                      | `true` exposes `POST /search`; otherwise it answers `404`                                       |
+| `CAA_API_URL`                                                                                                  | `http://localhost:28731/api` | MCP server only: the API it calls; `http` on `localhost`, `127.0.0.1`, or `::1`, a path allowed |
+| `CAA_API_TOKEN_FILE`                                                                                           | unset                        | MCP server only: token file read for every request; unset for the Docker stack                  |
+| `CHAT_MAX_QUESTION_CHARS`                                                                                      | `4000`                       | Longer questions get `400` (100 to 20000)                                                       |
+| `CHAT_HISTORY_TURNS`                                                                                           | `4`                          | Earlier question and answer pairs sent as history (0 to 20)                                     |
+| `CHAT_HISTORY_MAX_CHARS`                                                                                       | `4000`                       | Most characters of history; older turns are dropped first                                       |
+| `CHAT_MAX_CONCURRENT`                                                                                          | `1`                          | Answers generated at once; more get `429` (1 to 4)                                              |
+| `CHAT_GENERATION_TIMEOUT_MS`                                                                                   | `120000`                     | Wall time for one chat request, retrieval included (1000 to 1800000)                            |
+| `CHAT_MIN_VECTOR_SIMILARITY`                                                                                   | `0.5`                        | Abstain below this best cosine similarity unless a lexical match covers enough terms            |
+| `CHAT_MIN_TERM_COVERAGE`                                                                                       | `0.5`                        | Share of question terms one lexically matched chunk must contain (0 to 1)                       |
+| `CHAT_CONTEXT_TOKENS`                                                                                          | `8192`                       | Model context window for prompt and answer; the prompt is fitted to it (2048 to 131072)         |
+| `CHAT_MAX_ANSWER_TOKENS`                                                                                       | `1024`                       | Longest answer in tokens (64 to 16384, at most half the context)                                |
+| `CHAT_TEMPERATURE`                                                                                             | `0.1`                        | Sampling temperature for answers and rewrites (0 to 2)                                          |
+| `CHAT_REWRITE_FOLLOW_UPS`                                                                                      | `true`                       | Rewrite follow-ups into a standalone retrieval query with one extra model call                  |
+| `CHAT_RETENTION_DAYS`                                                                                          | unset (keep)                 | Delete conversations not updated for this many days                                             |
 
 </details>
 
