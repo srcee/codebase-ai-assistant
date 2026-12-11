@@ -1,6 +1,7 @@
 import { and, cosineDistance, eq, sql } from 'drizzle-orm';
 import {
   DatabaseService,
+  EMBEDDING_DIMENSIONS,
   type DatabaseHandle,
   schema,
 } from '@codebase-ai/server-database';
@@ -19,7 +20,7 @@ const { chunks } = schema;
 // Opt-in: builds a large table and several HNSW indexes. HNSW_BENCH_CHUNKS and HNSW_BENCH_QUERIES resize it.
 const enabled = process.env['RUN_HNSW_BENCHMARK'] === 'true';
 
-const DIMENSIONS = 768;
+const DIMENSIONS = EMBEDDING_DIMENSIONS;
 const REPOSITORIES = 4;
 const CLUSTERS = 200;
 const TOP = 10;

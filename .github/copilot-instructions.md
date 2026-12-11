@@ -38,7 +38,7 @@ Local-first Codebase RAG Assistant that also indexes project documentation (docu
 - Schema lives in `libs/server/database/src/lib/schema/`, one folder per table: `columns.ts`, `constraints.ts`, `indexes.ts` (only if needed), `table.ts`. Shared helpers go in `shared/columns.ts`.
 - Name the table callback parameter `table`, not `t`. Use descriptive names everywhere.
 - Change the schema, then run `drizzle-kit generate`. Review the SQL. Never hand-edit applied migrations or snapshots in `migrations/meta/`.
-- Embedding dimension is 768 (`EMBEDDING_DIMENSIONS`). Changing it needs a new migration and a re-index.
+- Embedding dimension is 1024 (`EMBEDDING_DIMENSIONS`, `bge-m3`). Changing it needs a new migration and a re-index.
 - Use CHECK constraints for status-like text columns, not Postgres enums.
 
 ## Commands and tooling

@@ -27,11 +27,11 @@ class DatabaseHealthFactory extends Factory<DatabaseHealth> {
   }
 }
 
-/** Defaults to a healthy database whose column matches the default EMBEDDING_DIMENSIONS (768). */
+/** Defaults to a healthy database whose column matches the default EMBEDDING_DIMENSIONS (1024). */
 export const databaseHealthFactory = DatabaseHealthFactory.define(
   (): DatabaseHealth => ({
     status: 'up',
     vectorExtension: true,
-    embeddingDimensions: 768,
+    embeddingDimensions: 1024,
   }),
 );

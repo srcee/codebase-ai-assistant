@@ -25,7 +25,7 @@ export const ollamaEmbedResponseFactory = Factory.define<
   OllamaEmbedWire,
   EmbedTransient
 >(({ transientParams }) => {
-  const { count = 1, dimensions = 768 } = transientParams;
+  const { count = 1, dimensions = 1024 } = transientParams;
   return { embeddings: buildEmbeddingVectors(count, dimensions) };
 });
 

@@ -25,7 +25,7 @@ export const inferenceHealthFactory = InferenceHealthFactory.define(
     provider: 'local',
     runtime: 'ollama',
     status: 'up',
-    embeddingModel: { name: 'nomic-embed-text', available: true },
+    embeddingModel: { name: 'bge-m3', available: true },
     chatModel: { name: 'qwen2.5-coder:7b', available: true },
   }),
 );

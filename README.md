@@ -33,7 +33,7 @@ You need [Docker](https://docs.docker.com/get-docker/), [Node.js 22+](https://no
 **1. Pull the models** (once)
 
 ```bash
-ollama pull nomic-embed-text    # embeddings
+ollama pull bge-m3              # embeddings
 ollama pull qwen2.5-coder:7b    # chat, about 8 GB of RAM or VRAM
 ```
 
@@ -132,7 +132,7 @@ flowchart LR
         direction LR
         A["📁 Repository<br/>or documents"] --> B["Discover files<br/><i>skip secrets and .gitignore</i>"]
         B --> C["Chunk<br/><i>by symbol, heading, or table</i>"]
-        C --> D["Embed locally<br/><i>nomic-embed-text</i>"]
+        C --> D["Embed locally<br/><i>bge-m3</i>"]
         D --> E[("PostgreSQL<br/>pgvector + full-text")]
     end
     subgraph ask["Asking"]
@@ -374,7 +374,7 @@ The `indexing` module runs discovery, chunking, and embedding for a registered c
 | `POST /codebases/:id/index`            | `202` with the queued job (`sourceId` is the codebase id); work continues in the background                                       |
 | `GET /codebases/:id/index-jobs/latest` | `200` with `{ job, issues }`: counters, status, sanitized `errorSummary`, and up to 500 skipped or failed files with their reason |
 
-- Incremental: a file is skipped when its content hash, embedding identity (`<runtime>/<model>`, for example `ollama/nomic-embed-text`), and `CHUNKING_VERSION` all match. Changed files are re-chunked; chunks whose hash already has a vector for the same identity in the same codebase reuse it, so renames and unchanged symbols cost no embedding calls. Changing `INFERENCE_RUNTIME`, `EMBEDDING_MODEL`, or `CHUNKING_VERSION` re-embeds everything on the next run.
+- Incremental: a file is skipped when its content hash, embedding identity (`<runtime>/<model>`, for example `ollama/bge-m3`), and `CHUNKING_VERSION` all match. Changed files are re-chunked; chunks whose hash already has a vector for the same identity in the same codebase reuse it, so renames and unchanged symbols cost no embedding calls. Changing `INFERENCE_RUNTIME`, `EMBEDDING_MODEL`, or `CHUNKING_VERSION` re-embeds everything on the next run.
 - Each file is written in one transaction. Rows for paths no longer discovered are removed after a successful walk.
 - Code chunks are stored with the symbol name as `title`, `content_kind = 'code'`, and a `lines` locator.
 - Skipped files are stored with their reason and no hash or content.
@@ -526,7 +526,7 @@ npx nx run api:test --skip-nx-cache --testPathPatterns=chat.eval
 Embeddings and chat run in a local runtime, [Ollama](https://ollama.com) by default. Install it, then pull the default models:
 
 ```bash
-ollama pull nomic-embed-text    # embeddings, 768 dimensions
+ollama pull bge-m3              # embeddings, 1024 dimensions
 ollama pull qwen2.5-coder:7b    # chat, about 8 GB of RAM or VRAM
 ```
 
@@ -587,13 +587,13 @@ Configuration is validated at startup; invalid values stop the API. See [.env.ex
 | `INFERENCE_PROVIDER`                                                                                           | `local`                   | Only `local` exists; any other value stops the API                                      |
 | `INFERENCE_RUNTIME`                                                                                            | `ollama`                  | Selects the runtime adapters; only `ollama` exists                                      |
 | `INFERENCE_BASE_URL`                                                                                           | `http://127.0.0.1:11434`  | Ollama; `http` on `localhost`, `127.0.0.1`, or `::1` only, no path or login             |
-| `EMBEDDING_MODEL`                                                                                              | `nomic-embed-text`        | Ollama model name                                                                       |
+| `EMBEDDING_MODEL`                                                                                              | `bge-m3`                  | Ollama model name                                                                       |
 | `CHAT_MODEL`                                                                                                   | `qwen2.5-coder:7b`        | Ollama model name                                                                       |
 | `INFERENCE_TIMEOUT_MS`                                                                                         | `30000`                   | Per request; idle time between chunks when streaming (1000 to 600000)                   |
 | `INFERENCE_MAX_RETRIES`                                                                                        | `2`                       | Embeddings only: network errors, timeouts, 5xx (0 to 5)                                 |
 | `EMBEDDING_BATCH_SIZE`                                                                                         | `32`                      | Texts per embedding request (1 to 256)                                                  |
-| `EMBEDDING_DIMENSIONS`                                                                                         | `768`                     | Must match the `vector` column; changing it needs a migration and re-index              |
-| `EMBEDDING_QUERY_PREFIX`                                                                                       | empty                     | Prepended to search queries, as written; `.env.example` sets the nomic value            |
+| `EMBEDDING_DIMENSIONS`                                                                                         | `1024`                    | Must match the `vector` column; changing it needs a migration and re-index              |
+| `EMBEDDING_QUERY_PREFIX`                                                                                       | empty                     | Prepended to search queries, as written; `bge-m3` needs none                            |
 | `EMBEDDING_DOCUMENT_PREFIX`                                                                                    | empty                     | Prepended to indexed text; changing it re-embeds everything on the next run             |
 | `INGEST_MAX_FILE_BYTES`                                                                                        | `524288`                  | Larger files are skipped (`too-large`); at least 1024                                   |
 | `INGEST_MAX_TOTAL_BYTES`                                                                                       | `104857600`               | Total bytes indexed per repository; must be at least the file limit                     |
