@@ -1,5 +1,6 @@
 import {
   createServer,
+  type IncomingHttpHeaders,
   type IncomingMessage,
   type Server,
   type ServerResponse,
@@ -9,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 export interface RecordedRequest {
   method: string;
   path: string;
+  headers: IncomingHttpHeaders;
   /** Parsed JSON body, or undefined when the request had none. */
   body: unknown;
 }
@@ -105,6 +107,7 @@ export class FakeLoopbackServer {
     const recorded: RecordedRequest = {
       method,
       path,
+      headers: request.headers,
       body: await readBody(request).catch(() => undefined),
     };
     this.requests.push(recorded);

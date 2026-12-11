@@ -1,0 +1,20 @@
+meta {
+  name: Get retrieve scopes
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/retrieve/scopes
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+docs {
+  Lists the shareable sources and the projects that contain at least one.
+  Answers 404 while EXTERNAL_DISCLOSURE_ENABLED is false.
+}

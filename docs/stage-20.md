@@ -2,7 +2,7 @@
 
 **Goal:** Let users mark sources as shareable, enforce that choice in one central policy, and let coding agents (Claude Code, Copilot, Claude Desktop) search shareable sources through MCP while writing the answers themselves.
 
-**Status:** In progress. Slices 1 and 2 done (decision 0017 accepted); decision 0018 proposed
+**Status:** Slices 1 to 4 implemented (decisions 0017 and 0018 accepted); the manual smoke test is open
 
 **Prerequisites:** Stages 7-9 (retrieval, sources and projects, locators), decision 0016 (Docker stack). It does not depend on Stages 11-19. It also prepares hosted inference, which will be a separate stage and decision reusing `DisclosurePolicyService`.
 

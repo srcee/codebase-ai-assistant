@@ -7,5 +7,6 @@ export * from './lib/locators';
 export * from './lib/pagination';
 export * from './lib/privacy';
 export * from './lib/projects';
+export * from './lib/retrieve';
 export * from './lib/search';
 export * from './lib/settings';
