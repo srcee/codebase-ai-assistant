@@ -45,7 +45,7 @@ cd codebase-ai-assistant
 npm start
 ```
 
-**3. Open http://localhost:8080** and register any repository or documentation folder under your home directory by pasting its path, for example `C:\Users\you\projects\my-app` or `~/projects/my-app`.
+**3. Open http://localhost:28731** and register any repository or documentation folder under your home directory by pasting its path, for example `C:\Users\you\projects\my-app` or `~/projects/my-app`.
 
 > [!TIP]
 > Prefer a smaller or different chat model? Pull it, then set `CHAT_MODEL` in `.env` (created on the first run). `npm start` lists your installed models if the configured one is missing.
@@ -62,7 +62,7 @@ npm start
 <summary><b>Repositories outside your home directory, other ports, and troubleshooting</b></summary>
 
 - **Other folders:** set `SOURCES_DIR` in `.env` to the folder that contains your repositories (for example `C:\Repositories`), then run `npm start` again. The containers can read only this folder, read-only.
-- **Port in use:** set `WEB_PORT` (default `8080`) in `.env`. The stack's database publishes no port.
+- **Port in use:** set `WEB_PORT` (default `28731`) in `.env`. The stack's database publishes no port.
 - **Separate data:** the stack runs as its own Compose project (`docker-compose.app.yml`) with its own database, so it never mixes with a database you use for `npm run start:api`; sources registered in one are not visible in the other.
 - **Linux:** Ollama listens on `127.0.0.1` by default, which containers cannot reach. Start it with `OLLAMA_HOST=0.0.0.0` (for example `sudo systemctl edit ollama` and add `Environment="OLLAMA_HOST=0.0.0.0"`) and keep port 11434 closed in your firewall.
 - **macOS:** Docker cannot use the Apple GPU, which is why Ollama runs on the host, not in a container.
@@ -193,7 +193,7 @@ flowchart LR
             PG[("PostgreSQL")]
         end
     end
-    Browser -- "127.0.0.1:8080" --> Web
+    Browser -- "127.0.0.1:28731" --> Web
     Web -- "127.0.0.1:3000 + token" --> API
     API -- "127.0.0.1:11434" --> Relay --> Ollama
     API --> PG
@@ -580,7 +580,7 @@ Configuration is validated at startup; invalid values stop the API. See [.env.ex
 | `ALLOWED_DOCUMENT_ROOTS`                                                                                       | your home directory       | Same rules as `ALLOWED_REPO_ROOTS`, for document folders                                |
 | `HOST_PATH_PREFIX`, `CONTAINER_PATH_PREFIX`                                                                    | unset                     | Set together by the Docker stack: host paths you paste are read from the mount          |
 | `SOURCES_DIR`                                                                                                  | your home directory       | `npm start` only: host folder mounted read-only into the API container                  |
-| `WEB_PORT`                                                                                                     | `8080`                    | `npm start` only: loopback port of the web UI                                           |
+| `WEB_PORT`                                                                                                     | `28731`                   | `npm start` only: loopback port of the web UI                                           |
 | `REPO_REQUIRE_GIT_DIR`                                                                                         | `true`                    | Require a `.git` directory when registering a repository                                |
 | `INFERENCE_PROVIDER`                                                                                           | `local`                   | Only `local` exists; any other value stops the API                                      |
 | `INFERENCE_RUNTIME`                                                                                            | `ollama`                  | Selects the runtime adapters; only `ollama` exists                                      |

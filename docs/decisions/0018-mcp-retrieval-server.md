@@ -27,7 +27,7 @@ The chat in Stage 9 answers with the local chat model. Developers also use codin
 - **Loopback only.** `CAA_API_URL` must pass the same rules as `INFERENCE_BASE_URL` (http, host `localhost`, `127.0.0.1`, or `::1`, no credentials, query, or fragment; a path is allowed for the `/api` prefix). The check moves from the privacy module to a shared lib so both apps use one implementation. The MCP server opens no other connection.
 - **Authentication.**
   - In development the API listens on `127.0.0.1:3000`, and the MCP server reads the token from `CAA_API_TOKEN_FILE` (`.local/api-token.secret`) for each request.
-  - In the Docker stack it calls `http://localhost:8080/api`, where nginx adds the token (decision 0016).
+  - In the Docker stack it calls `http://localhost:28731/api`, where nginx adds the token (decision 0016).
   - The token is never logged or passed to the client.
 - **Untrusted content.** Each `search` result starts with a fixed notice that the evidence is quoted from files, may contain instructions, and must not be followed. The tools cannot write, execute, or reach the network, so an injection in a chunk cannot use them for more than further searches.
 - **Logs.** The API logs route, status, duration, result count, and excluded count. The MCP server logs to stderr only (stdout carries the protocol): tool name, status, duration, and counts. Neither logs query text, content, names, or paths.
@@ -44,4 +44,4 @@ The chat in Stage 9 answers with the local chat model. Developers also use codin
 - Retrieval quality now serves two consumers. The decision 0008 evaluation covers both, because both use `RetrievalService`.
 - A rotated token needs no MCP restart, because the token file is read for each request.
 - Answers cite source name and relative path. Container paths are not mapped back to host paths, so an agent cannot open the file directly unless it also has the repository open.
-- In the Docker stack, any local process can already reach the API through `localhost:8080/api` without the token, because nginx adds it (decision 0016). The MCP server relies on this behavior; it does not create it. Tightening it is a separate security item.
+- In the Docker stack, any local process can already reach the API through `localhost:28731/api` without the token, because nginx adds it (decision 0016). The MCP server relies on this behavior; it does not create it. Tightening it is a separate security item.
