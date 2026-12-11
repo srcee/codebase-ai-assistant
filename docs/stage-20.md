@@ -2,7 +2,7 @@
 
 **Goal:** Let users mark sources as shareable, enforce that choice in one central policy, and let coding agents (Claude Code, Copilot, Claude Desktop) search shareable sources through MCP while writing the answers themselves.
 
-**Status:** In progress. Slice 1 done (decision 0017 accepted); decision 0018 proposed
+**Status:** In progress. Slices 1 and 2 done (decision 0017 accepted); decision 0018 proposed
 
 **Prerequisites:** Stages 7-9 (retrieval, sources and projects, locators), decision 0016 (Docker stack). It does not depend on Stages 11-19. It also prepares hosted inference, which will be a separate stage and decision reusing `DisclosurePolicyService`.
 
@@ -31,7 +31,7 @@ The stage ships in four slices, one PR each. Each slice leaves the product worki
 
 1. A Private or Public badge on every source in the sources view, the scope picker, and project details. A project shows its effective mode and "n of m sources public".
 2. A "Make public" action with a dialog that explains where content may go, notes the master switch, and requires typing the source name. "Make private" works immediately, with a note that content already shared cannot be recalled.
-3. When `EXTERNAL_DISCLOSURE_ENABLED` is off, the badge stays visible and a hint says sharing is disabled on this machine. `GET /health` or a small settings route reports the switch, without paths.
+3. When `EXTERNAL_DISCLOSURE_ENABLED` is off, the badge stays visible and a hint says sharing is disabled on this machine. `GET /settings` reports the switch (`{ externalDisclosureEnabled }`, token required), without paths.
 
 ## Slice 3: external retrieval routes
 

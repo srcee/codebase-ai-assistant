@@ -1,11 +1,13 @@
 import type {
   CodebaseResponse,
   DocumentCollectionResponse,
+  PrivacyMode,
   ProjectResponse,
 } from '@codebase-ai/contracts';
 import { NativeSelect } from '@mantine/core';
 import { IconTarget } from '@tabler/icons-react';
 import type { ChatScope } from '../types/chat-scope';
+import { privacyLabel } from '../utils/privacy-labels';
 
 interface ScopePickerProps {
   projects: ProjectResponse[];
@@ -22,11 +24,12 @@ interface Option {
 
 const encode = (scope: ChatScope): string => `${scope.kind}:${scope.id}`;
 
+// Native options cannot hold a badge, so the mode is part of the label.
 const option =
   (kind: ChatScope['kind']) =>
-  (item: { id: string; name: string }): Option => ({
+  (item: { id: string; name: string; mode: PrivacyMode }): Option => ({
     value: encode({ kind, id: item.id }),
-    label: item.name,
+    label: `${item.name} (${privacyLabel(item.mode).toLowerCase()})`,
   });
 
 function decode(value: string): ChatScope | null {
@@ -42,9 +45,24 @@ export function ScopePicker({
   onChange,
 }: ScopePickerProps) {
   const groups: { group: string; items: Option[] }[] = [
-    { group: 'Projects', items: projects.map(option('project')) },
-    { group: 'Repositories', items: codebases.map(option('source')) },
-    { group: 'Document collections', items: collections.map(option('source')) },
+    {
+      group: 'Projects',
+      items: projects.map((item) =>
+        option('project')({ ...item, mode: item.effectiveMode }),
+      ),
+    },
+    {
+      group: 'Repositories',
+      items: codebases.map((item) =>
+        option('source')({ ...item, mode: item.privacyMode }),
+      ),
+    },
+    {
+      group: 'Document collections',
+      items: collections.map((item) =>
+        option('source')({ ...item, mode: item.privacyMode }),
+      ),
+    },
   ].filter((group) => group.items.length > 0);
 
   return (

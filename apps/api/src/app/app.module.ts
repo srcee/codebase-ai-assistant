@@ -27,6 +27,7 @@ import { IngestionModule } from './modules/ingestion/ingestion.module';
 import { PrivacyModule } from './modules/privacy/privacy.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { RetrievalModule } from './modules/retrieval/retrieval.module';
+import { SettingsModule } from './modules/settings/settings.module';
 
 @Global()
 @Module({
@@ -37,6 +38,7 @@ import { RetrievalModule } from './modules/retrieval/retrieval.module';
     EmbeddingsModule,
     GenerationModule,
     HealthModule,
+    SettingsModule,
     CodebasesModule,
     IngestionModule,
     DocumentCollectionsModule,

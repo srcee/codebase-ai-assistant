@@ -395,7 +395,7 @@ describe('Sources view', () => {
     const select = (await screen.findByLabelText(
       'Ask about',
     )) as HTMLSelectElement;
-    await screen.findByRole('option', { name: codebase.name });
+    await screen.findByRole('option', { name: `${codebase.name} (private)` });
     fireEvent.change(select, { target: { value: `source:${codebase.id}` } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Sources' }));
