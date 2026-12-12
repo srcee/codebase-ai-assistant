@@ -18,7 +18,7 @@ import { NO_JOB_YET, SOURCE_NOT_FOUND } from '../constants/job-messages';
 import { toIndexJobResponse } from '../mappers/to-index-job-response';
 import type { IndexJobCounters } from '../types/index-job-counters';
 
-const { indexJobs, sources, sourceFiles } = schema;
+const { indexJobs, indexJobRemovedFiles, sources, sourceFiles } = schema;
 
 const sourceWithId = (id: string, kind?: SourceKind) =>
   kind ? and(eq(sources.id, id), eq(sources.kind, kind)) : eq(sources.id, id);
@@ -27,6 +27,7 @@ type IndexJobRow = typeof indexJobs.$inferSelect;
 
 const ACTIVE_STATUSES = ['queued', 'running'];
 const MAX_ISSUES = 500;
+const REMOVED_INSERT_BATCH = 500;
 const INTERRUPTED_SUMMARY = 'Interrupted by an API restart.';
 
 export interface IndexSource {
@@ -159,6 +160,27 @@ export class IndexJobsService implements OnApplicationBootstrap {
       .where(eq(indexJobs.id, jobId));
   }
 
+  /** Paths are stored with the job for the UI and never logged. */
+  async recordRemovedFiles(
+    jobId: string,
+    relativePaths: readonly string[],
+  ): Promise<void> {
+    for (
+      let start = 0;
+      start < relativePaths.length;
+      start += REMOVED_INSERT_BATCH
+    ) {
+      await this.database.db
+        .insert(indexJobRemovedFiles)
+        .values(
+          relativePaths
+            .slice(start, start + REMOVED_INSERT_BATCH)
+            .map((relativePath) => ({ jobId, relativePath })),
+        )
+        .onConflictDoNothing();
+    }
+  }
+
   async finish(
     jobId: string,
     sourceId: string,
@@ -205,6 +227,12 @@ export class IndexJobsService implements OnApplicationBootstrap {
       .limit(1);
     if (!row) throw new NotFoundException(NO_JOB_YET[kind]);
 
+    const removed = await db
+      .select({ relativePath: indexJobRemovedFiles.relativePath })
+      .from(indexJobRemovedFiles)
+      .where(eq(indexJobRemovedFiles.jobId, row.job.id))
+      .orderBy(asc(indexJobRemovedFiles.relativePath))
+      .limit(MAX_ISSUES);
     const issues = await db
       .select({
         relativePath: sourceFiles.relativePath,
@@ -222,7 +250,16 @@ export class IndexJobsService implements OnApplicationBootstrap {
       .limit(MAX_ISSUES);
     return {
       job: toIndexJobResponse(row.job),
-      issues: issues as IndexedFileIssue[],
+      issues: [
+        ...removed.map(
+          ({ relativePath }): IndexedFileIssue => ({
+            relativePath,
+            status: 'removed',
+            reason: 'removed',
+          }),
+        ),
+        ...(issues as IndexedFileIssue[]),
+      ],
     };
   }
 }

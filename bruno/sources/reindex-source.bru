@@ -1,11 +1,11 @@
 meta {
-  name: Sync project
+  name: Re-index source
   type: http
-  seq: 7
+  seq: 2
 }
 
 post {
-  url: {{baseUrl}}/projects/{{projectId}}/sync
+  url: {{baseUrl}}/sources/{{sourceId}}/index
   body: none
   auth: inherit
 }

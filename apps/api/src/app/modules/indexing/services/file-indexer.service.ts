@@ -174,21 +174,21 @@ export class FileIndexerService {
     return { kind: 'skipped' };
   }
 
-  /** Deletes rows for paths not seen in this run; chunks follow by cascade. */
+  /** Deletes rows for paths not seen in this run (chunks follow by cascade) and returns the indexed files among them. */
   async removeStale(
     sourceId: string,
     seenPaths: ReadonlySet<string>,
-  ): Promise<number> {
+  ): Promise<{ deleted: number; removedPaths: string[] }> {
     const rows = await this.database.db
       .select({
         id: sourceFiles.id,
         relativePath: sourceFiles.relativePath,
+        status: sourceFiles.status,
       })
       .from(sourceFiles)
       .where(eq(sourceFiles.sourceId, sourceId));
-    const stale = rows
-      .filter((row) => !seenPaths.has(row.relativePath))
-      .map((row) => row.id);
+    const staleRows = rows.filter((row) => !seenPaths.has(row.relativePath));
+    const stale = staleRows.map((row) => row.id);
     for (let start = 0; start < stale.length; start += STALE_DELETE_BATCH) {
       await this.database.db
         .delete(sourceFiles)
@@ -202,7 +202,12 @@ export class FileIndexerService {
           ),
         );
     }
-    return stale.length;
+    return {
+      deleted: stale.length,
+      removedPaths: staleRows
+        .filter((row) => row.status === 'indexed')
+        .map((row) => row.relativePath),
+    };
   }
 
   /** Reuses vectors stored for the same chunk hash and embedding identity in this source. */

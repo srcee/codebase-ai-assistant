@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { DatabaseService, schema } from '@codebase-ai/server-database';
+import { requireProject } from '../utils/require-project';
 
 const { projects, sources } = schema;
 
@@ -40,6 +41,18 @@ export class ProjectScopeService {
         'A requested source does not belong to the project.',
       );
     }
+    return rows.map((row) => row.id);
+  }
+
+  /** Sources read from a folder on disk; uploaded sources are left out. */
+  async resolveLinkedSourceIds(projectId: string): Promise<string[]> {
+    await requireProject(this.database, projectId);
+    const rows = await this.database.db
+      .select({ id: sources.id })
+      .from(sources)
+      .where(
+        and(eq(sources.projectId, projectId), eq(sources.origin, 'folder')),
+      );
     return rows.map((row) => row.id);
   }
 }

@@ -1,0 +1,31 @@
+meta {
+  name: Link folder
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/projects/{{projectId}}/sources
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "kind": "code_repository",
+    "root": "{{rootId}}",
+    "path": "{{folderPath}}"
+  }
+}
+
+vars:post-response {
+  sourceId: res.body.id
+}
+
+assert {
+  res.status: eq 201
+}
+
+docs {
+  kind is code_repository or document_collection. path is relative to the root from List folder roots.
+}

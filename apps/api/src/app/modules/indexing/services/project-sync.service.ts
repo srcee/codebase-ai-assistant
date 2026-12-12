@@ -12,10 +12,10 @@ export class ProjectSyncService {
     private readonly runner: IndexJobRunnerService,
   ) {}
 
-  /** One job per source of the project, code or documents; a source with an active job is reported, not queued again. */
+  /** One job per linked source of the project, code or documents; a source with an active job is reported, not queued again. */
   async sync(projectId: string): Promise<ProjectSyncResponse> {
     const response: ProjectSyncResponse = { started: [], alreadyActive: [] };
-    for (const sourceId of await this.scope.resolveSourceIds(projectId)) {
+    for (const sourceId of await this.scope.resolveLinkedSourceIds(projectId)) {
       try {
         const { job, alreadyActive } = await this.runner.trySync(sourceId);
         (alreadyActive ? response.alreadyActive : response.started).push(job);

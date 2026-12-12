@@ -57,6 +57,13 @@
       "when": 1797074764251,
       "tag": "0007_projects_as_privacy_boundary",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797078561675,
+      "tag": "0008_index_job_removed_files",
+      "breakpoints": true
     }
   ]
 }

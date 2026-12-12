@@ -14,14 +14,23 @@ const SAFE_MESSAGE_ERRORS = [
   InferenceModelNotFoundError,
   InferenceRequestRejectedError,
   EmbeddingDimensionMismatchError,
-  RepositoryRootChangedError,
-  CollectionRootChangedError,
   BlobMissingError,
   ParseCancelledError,
+];
+
+export const SOURCE_UNAVAILABLE_CODE = 'source-unavailable';
+
+// A gone or unreadable folder removes nothing; the user can point the source at its new location.
+const UNAVAILABLE_ERRORS = [
+  RepositoryRootChangedError,
+  CollectionRootChangedError,
   PathRejectedError,
 ];
 
 export function summarizeIndexError(error: unknown): string {
+  if (UNAVAILABLE_ERRORS.some((type) => error instanceof type)) {
+    return `${SOURCE_UNAVAILABLE_CODE}: ${(error as Error).message}`;
+  }
   if (SAFE_MESSAGE_ERRORS.some((type) => error instanceof type)) {
     return (error as Error).message;
   }

@@ -13,7 +13,7 @@ import { ProjectSyncService } from '../services/project-sync.service';
 export class ProjectSyncController {
   constructor(private readonly projectSync: ProjectSyncService) {}
 
-  @Post('sync')
+  @Post('index')
   @HttpCode(HttpStatus.ACCEPTED)
   sync(@Param('id', ParseUUIDPipe) id: string): Promise<ProjectSyncResponse> {
     return this.projectSync.sync(id);

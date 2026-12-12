@@ -42,6 +42,8 @@ export function IndexJobStatus({
       </Text>
     );
   const { job, issues } = latest;
+  const removed = issues.filter((issue) => issue.status === 'removed');
+  const skippedOrFailed = issues.filter((issue) => issue.status !== 'removed');
   const { color, Icon } = JOB_STYLES[job.status];
   const active = job.status === 'queued' || job.status === 'running';
   return (
@@ -83,11 +85,25 @@ export function IndexJobStatus({
           </Button>
         </Group>
       )}
-      {issues.length > 0 && (
+      {removed.length > 0 && (
+        <details className={classes.issues} open>
+          <summary>{removed.length} removed files</summary>
+          <Text size="xs" c="dimmed">
+            These files are gone from the folder, so their index was deleted. A
+            moved file is indexed again at its new place by the next re-index.
+          </Text>
+          <ul aria-label="Removed files">
+            {removed.map((issue) => (
+              <li key={issue.relativePath}>{issue.relativePath}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {skippedOrFailed.length > 0 && (
         <details className={classes.issues}>
-          <summary>{issues.length} skipped or failed files</summary>
+          <summary>{skippedOrFailed.length} skipped or failed files</summary>
           <ul aria-label="Skipped or failed files">
-            {issues.map((issue) => (
+            {skippedOrFailed.map((issue) => (
               <li key={issue.relativePath}>
                 {issue.relativePath}: {issue.status}
                 {issue.reason && ` (${issue.reason})`}

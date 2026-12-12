@@ -2,6 +2,7 @@ import type {
   CodebaseResponse,
   DocumentCollectionResponse,
   ProjectResponse,
+  ProjectSyncResponse,
 } from '@codebase-ai/contracts';
 import {
   Alert,
@@ -13,14 +14,19 @@ import {
   TextInput,
   Title,
 } from '@mantine/core';
-import { IconAlertCircle, IconPencil } from '@tabler/icons-react';
+import {
+  IconAlertCircle,
+  IconFolderPlus,
+  IconPencil,
+  IconRefresh,
+} from '@tabler/icons-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { deleteResource, errorMessage, sendJson } from '../api/http';
+import { AddUploadCollectionForm } from './add-upload-collection-form';
 import { ConfirmButton } from './confirm-button';
+import { FolderPicker } from './folder-picker';
 import { PrivacyBadge } from './privacy-badge';
 import { PrivacyControl } from './privacy-control';
-import { RegisterCollectionForm } from './register-collection-form';
-import { RegisterRepositoryForm } from './register-repository-form';
 import { SourceCard } from './source-card';
 import classes from './projects-view.module.css';
 
@@ -46,6 +52,28 @@ export function ProjectCard({
   const [name, setName] = useState(project.name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
+  const [reindexTick, setReindexTick] = useState(0);
+  const linkedCount = [...codebases, ...collections].filter(
+    (source) => source.origin === 'folder',
+  ).length;
+
+  const reindexAll = async () => {
+    setReindexing(true);
+    try {
+      await sendJson<ProjectSyncResponse>(
+        'POST',
+        `/projects/${project.id}/index`,
+      );
+      setError(null);
+      setReindexTick((tick) => tick + 1);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setReindexing(false);
+    }
+  };
 
   const rename = async (event: FormEvent) => {
     event.preventDefault();
@@ -112,6 +140,17 @@ export function ProjectCard({
           </Group>
         )}
         <Group gap="xs" wrap="nowrap">
+          <Button
+            variant="light"
+            size="xs"
+            aria-label={`Re-index project ${project.name}`}
+            disabled={linkedCount === 0}
+            loading={reindexing}
+            leftSection={<IconRefresh size={14} />}
+            onClick={() => void reindexAll()}
+          >
+            Re-index
+          </Button>
           {!renaming && (
             <Button
               variant="light"
@@ -162,6 +201,7 @@ export function ProjectCard({
               relativePath={codebase.relativePath}
               status={codebase.status}
               origin={codebase.origin}
+              refreshSignal={reindexTick}
               onChanged={onChanged}
               onDeleted={onChanged}
             />
@@ -180,22 +220,33 @@ export function ProjectCard({
               relativePath={collection.relativePath}
               status={collection.status}
               origin={collection.origin}
+              refreshSignal={reindexTick}
               onChanged={onChanged}
               onDeleted={onChanged}
             />
           ))}
         </SourceGroup>
         <Stack gap="md" className={classes.formPanel} p="md">
-          <RegisterRepositoryForm
-            projectId={project.id}
-            onRegistered={onChanged}
-          />
-          <RegisterCollectionForm
-            projectId={project.id}
-            onRegistered={onChanged}
-          />
+          <Group gap="xs">
+            <Button
+              variant="light"
+              leftSection={<IconFolderPlus size={16} />}
+              aria-label={`Add folder to ${project.name}`}
+              onClick={() => setPicking(true)}
+            >
+              Add folder
+            </Button>
+          </Group>
+          <AddUploadCollectionForm projectId={project.id} onAdded={onChanged} />
         </Stack>
       </Stack>
+      <FolderPicker
+        projectId={project.id}
+        projectName={project.name}
+        opened={picking}
+        onClose={() => setPicking(false)}
+        onAdded={onChanged}
+      />
     </Card>
   );
 }

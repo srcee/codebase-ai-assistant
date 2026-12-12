@@ -1,23 +1,23 @@
 import type {
-  CodebaseResponse,
-  CreateCodebaseRequest,
+  CreateUploadCollectionRequest,
+  DocumentCollectionResponse,
 } from '@codebase-ai/contracts';
 import { Alert, Button, Group, Text, TextInput } from '@mantine/core';
-import { IconAlertCircle, IconFolder, IconPlus } from '@tabler/icons-react';
+import { IconAlertCircle, IconPlus } from '@tabler/icons-react';
 import { useState, type FormEvent } from 'react';
 import { errorMessage, sendJson } from '../api/http';
 import classes from './register-form.module.css';
 
-interface RegisterRepositoryFormProps {
+interface AddUploadCollectionFormProps {
   projectId: string;
-  onRegistered: () => void;
+  onAdded: () => void;
 }
 
-export function RegisterRepositoryForm({
+/** Creates an empty upload collection; its files are added on its card. */
+export function AddUploadCollectionForm({
   projectId,
-  onRegistered,
-}: RegisterRepositoryFormProps) {
-  const [path, setPath] = useState('');
+  onAdded,
+}: AddUploadCollectionFormProps) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,14 +26,19 @@ export function RegisterRepositoryForm({
     event.preventDefault();
     setBusy(true);
     try {
-      const body: CreateCodebaseRequest = name.trim()
-        ? { projectId, path: path.trim(), name: name.trim() }
-        : { projectId, path: path.trim() };
-      await sendJson<CodebaseResponse>('POST', '/codebases', body);
-      setPath('');
+      const body: CreateUploadCollectionRequest = {
+        projectId,
+        name: name.trim(),
+        origin: 'upload',
+      };
+      await sendJson<DocumentCollectionResponse>(
+        'POST',
+        '/document-collections',
+        body,
+      );
       setName('');
       setError(null);
-      onRegistered();
+      onAdded();
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -43,36 +48,28 @@ export function RegisterRepositoryForm({
 
   return (
     <form
-      aria-label="Register a repository"
+      aria-label="Add an upload collection"
       onSubmit={(event) => void submit(event)}
     >
       <Text fw={600} size="sm" mb="sm">
-        Register a repository
+        Add an upload collection
       </Text>
       <Group align="flex-end" gap="sm">
         <TextInput
-          label="Repository path"
-          value={path}
+          label="Collection name"
+          value={name}
           required
           withAsterisk={false}
-          placeholder="Absolute path inside ALLOWED_REPO_ROOTS"
-          leftSection={<IconFolder size={16} />}
-          onChange={(event) => setPath(event.currentTarget.value)}
-          className={classes.wide}
-        />
-        <TextInput
-          label="Repository name (optional)"
-          value={name}
           onChange={(event) => setName(event.currentTarget.value)}
           className={classes.narrow}
         />
         <Button
           type="submit"
           loading={busy}
-          disabled={!path.trim()}
+          disabled={!name.trim()}
           leftSection={<IconPlus size={16} />}
         >
-          Register repository
+          Add collection
         </Button>
       </Group>
       {error && (

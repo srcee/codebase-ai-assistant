@@ -1,0 +1,19 @@
+meta {
+  name: List folder roots
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/folders/roots
+  body: none
+  auth: inherit
+}
+
+vars:post-response {
+  rootId: res.body.roots[0].id
+}
+
+assert {
+  res.status: eq 200
+}
