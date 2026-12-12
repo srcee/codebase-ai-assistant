@@ -38,13 +38,16 @@ describe('RetrieveController', () => {
 
   const validBody = () => ({
     query: faker.lorem.sentence(),
+    projectId: faker.string.uuid(),
     sourceIds: [faker.string.uuid()],
   });
 
   beforeEach(() => {
     search.mockReset().mockResolvedValue([]);
-    resolve.mockReset().mockResolvedValue({ sourceIds: [], excludedCount: 0 });
-    listScopes.mockReset().mockResolvedValue({ sources: [], projects: [] });
+    resolve
+      .mockReset()
+      .mockResolvedValue({ sourceIds: [], projectOfSource: new Map() });
+    listScopes.mockReset().mockResolvedValue({ projects: [] });
   });
 
   afterEach(async () => {
@@ -92,19 +95,17 @@ describe('RetrieveController', () => {
 
     it('lists the scopes the service reports', async () => {
       const scopes: RetrieveScopesResponse = {
-        sources: [
-          {
-            id: faker.string.uuid(),
-            name: faker.word.noun(),
-            kind: 'code_repository',
-          },
-        ],
         projects: [
           {
             id: faker.string.uuid(),
             name: faker.word.noun(),
-            shareableSourceCount: 1,
-            excludedSourceCount: 2,
+            sources: [
+              {
+                id: faker.string.uuid(),
+                name: faker.word.noun(),
+                kind: 'code_repository',
+              },
+            ],
           },
         ],
       };
@@ -126,7 +127,11 @@ describe('RetrieveController', () => {
         vectorRank: 2,
         lexicalRank: 1,
       });
-      resolve.mockResolvedValue({ sourceIds, excludedCount: 3 });
+      const project = { id: faker.string.uuid(), name: faker.word.noun() };
+      resolve.mockResolvedValue({
+        sourceIds,
+        projectOfSource: new Map([[chunk.sourceId, project]]),
+      });
       search.mockResolvedValue([chunk]);
       const body = validBody();
 
@@ -140,6 +145,8 @@ describe('RetrieveController', () => {
       expect(response.body as RetrieveResponse).toEqual({
         results: [
           {
+            projectId: project.id,
+            projectName: project.name,
             sourceId: chunk.sourceId,
             sourceName: chunk.sourceName,
             sourceKind: chunk.sourceKind,
@@ -151,20 +158,17 @@ describe('RetrieveController', () => {
             content: CANARY_SHAREABLE_SOURCE,
           },
         ],
-        excludedSourceCount: 3,
       });
     });
 
     it('skips the search when nothing may be disclosed', async () => {
-      resolve.mockResolvedValue({ sourceIds: [], excludedCount: 2 });
-
       const response = await authorizedAgent(await start(enabled))
         .post('/retrieve')
         .send({ query: faker.lorem.sentence() })
         .expect(200);
 
       expect(search).not.toHaveBeenCalled();
-      expect(response.body).toEqual({ results: [], excludedSourceCount: 2 });
+      expect(response.body).toEqual({ results: [] });
     });
 
     it('accepts a request with no scope', async () => {
@@ -178,25 +182,31 @@ describe('RetrieveController', () => {
     it('logs counts only', async () => {
       const log = jest.spyOn(Logger.prototype, 'log').mockImplementation();
       const query = faker.lorem.sentence();
-      resolve.mockResolvedValue({
-        sourceIds: [faker.string.uuid()],
-        excludedCount: 1,
+      const chunk = retrievedChunkFactory.build({
+        content: CANARY_SHAREABLE_SOURCE,
       });
-      search.mockResolvedValue([
-        retrievedChunkFactory.build({ content: CANARY_SHAREABLE_SOURCE }),
-      ]);
+      resolve.mockResolvedValue({
+        sourceIds: [chunk.sourceId],
+        projectOfSource: new Map([
+          [
+            chunk.sourceId,
+            { id: faker.string.uuid(), name: faker.word.noun() },
+          ],
+        ]),
+      });
+      search.mockResolvedValue([chunk]);
 
       await authorizedAgent(await start(enabled))
         .post('/retrieve')
-        .send({ query, sourceIds: [faker.string.uuid()] })
+        .send({ query, projectId: faker.string.uuid() })
         .expect(200);
       await authorizedAgent(app as INestApplication)
         .get('/retrieve/scopes')
         .expect(200);
 
       const lines = log.mock.calls.map(([message]) => String(message));
-      expect(lines).toContain('retrieve results=1 excluded=1');
-      expect(lines).toContain('retrieve scopes sources=0 projects=0');
+      expect(lines).toContain('retrieve results=1');
+      expect(lines).toContain('retrieve scopes projects=0 sources=0');
       assertNotLeaked(lines, query, CANARY_SHAREABLE_SOURCE);
     });
 

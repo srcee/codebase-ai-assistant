@@ -32,8 +32,9 @@ export class RetrieveController {
   @Get('scopes')
   async scopes(): Promise<RetrieveScopesResponse> {
     const scopes = await this.scope.listScopes();
+    const sourceCount = scopes.projects.flatMap((p) => p.sources).length;
     this.logger.log(
-      `retrieve scopes sources=${scopes.sources.length} projects=${scopes.projects.length}`,
+      `retrieve scopes projects=${scopes.projects.length} sources=${sourceCount}`,
     );
     return scopes;
   }
@@ -41,17 +42,17 @@ export class RetrieveController {
   @Post()
   @HttpCode(HttpStatus.OK)
   async retrieve(@Body() body: RetrieveRequestDto): Promise<RetrieveResponse> {
-    const { sourceIds, excludedCount } = await this.scope.resolve(body);
+    const { sourceIds, projectOfSource } = await this.scope.resolve(body);
     const chunks =
       sourceIds.length === 0
         ? []
         : await this.retrieval.search({ query: body.query, sourceIds });
-    this.logger.log(
-      `retrieve results=${chunks.length} excluded=${excludedCount}`,
-    );
+    this.logger.log(`retrieve results=${chunks.length}`);
     return {
-      results: chunks.map(toRetrievedEvidence),
-      excludedSourceCount: excludedCount,
+      results: chunks.flatMap((chunk) => {
+        const project = projectOfSource.get(chunk.sourceId);
+        return project ? [toRetrievedEvidence(chunk, project)] : [];
+      }),
     };
   }
 }

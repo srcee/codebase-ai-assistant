@@ -12,7 +12,7 @@ export function registerListScopes(
     {
       title: 'List searchable scopes',
       description:
-        'Lists the public repositories and document collections that can be searched, and the projects that contain them. Call it to choose a scope for search.',
+        'Lists the public projects that can be searched and the code repositories and document collections in each. Call it to choose a scope for search.',
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     () =>
@@ -22,8 +22,9 @@ export function registerListScopes(
           text: formatScopes(scopes),
           structured: { ...scopes },
           counts: {
-            sources: scopes.sources.length,
             projects: scopes.projects.length,
+            sources: scopes.projects.flatMap((project) => project.sources)
+              .length,
           },
         };
       }),

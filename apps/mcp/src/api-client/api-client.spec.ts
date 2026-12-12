@@ -15,8 +15,8 @@ import { loadMcpConfig } from '../config/mcp-config';
 import { ToolError } from '../errors/tool-error';
 import { ApiClient } from './api-client';
 
-const emptyScopes: RetrieveScopesResponse = { sources: [], projects: [] };
-const emptyResponse: RetrieveResponse = { results: [], excludedSourceCount: 0 };
+const emptyScopes: RetrieveScopesResponse = { projects: [] };
+const emptyResponse: RetrieveResponse = { results: [] };
 
 async function failure(promise: Promise<unknown>): Promise<ToolError> {
   try {

@@ -1,14 +1,17 @@
 import type { ContentKind, Locator, SourceKind } from './locators';
 
-/** Same limits as `SearchRequest`. With no scope, every shareable source is searched. */
+/** Same limits as `SearchRequest`. `sourceIds` needs `projectId`; with no scope, every public project is searched. */
 export interface RetrieveRequest {
   query: string;
-  sourceIds?: string[];
   projectId?: string;
+  /** Sources inside `projectId`. */
+  sourceIds?: string[];
 }
 
 /** A passage for an external client; it has no score or rank, which only mean something inside one response. */
 export interface RetrievedEvidence {
+  projectId: string;
+  projectName: string;
   sourceId: string;
   sourceName: string;
   sourceKind: SourceKind;
@@ -24,8 +27,6 @@ export interface RetrievedEvidence {
 
 export interface RetrieveResponse {
   results: RetrievedEvidence[];
-  /** Requested sources left out because they are private. */
-  excludedSourceCount: number;
 }
 
 export interface RetrieveScopeSource {
@@ -37,12 +38,10 @@ export interface RetrieveScopeSource {
 export interface RetrieveScopeProject {
   id: string;
   name: string;
-  shareableSourceCount: number;
-  excludedSourceCount: number;
+  sources: RetrieveScopeSource[];
 }
 
-/** Shareable sources and the projects containing at least one; no paths and no private source names. */
+/** Public projects and their sources; no paths, and private projects are not named. */
 export interface RetrieveScopesResponse {
-  sources: RetrieveScopeSource[];
   projects: RetrieveScopeProject[];
 }

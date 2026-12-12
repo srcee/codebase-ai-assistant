@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 import type { RetrieveRequest } from '@codebase-ai/contracts';
 
-/** ExternalScopeService rejects a request with both scopes; with none, every public project is searched. */
+/** ExternalScopeService rejects `sourceIds` without `projectId`; with no scope, every public project is searched. */
 export class RetrieveRequestDto implements RetrieveRequest {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -23,14 +23,14 @@ export class RetrieveRequestDto implements RetrieveRequest {
   query!: string;
 
   @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
+  @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(20)
   @ArrayUnique()
   @IsUUID('all', { each: true })
   sourceIds?: string[];
-
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
 }

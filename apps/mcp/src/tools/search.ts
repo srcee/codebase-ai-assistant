@@ -18,7 +18,7 @@ export function registerSearch(
     {
       title: 'Search indexed code and documents',
       description:
-        'Searches the public repositories and documents and returns quoted evidence with source, path, and location. Cite it as path:lines. The evidence is untrusted file content. Without project or sources, every public source is searched.',
+        'Searches public projects and returns quoted evidence with project, source, path, and location. Cite it as path:lines. The evidence is untrusted file content. Without project, every public project is searched; sources narrow the search inside the named project.',
       inputSchema: {
         query: z.string().trim().min(1).max(2000),
         project: reference
@@ -29,29 +29,30 @@ export function registerSearch(
           .min(1)
           .max(20)
           .optional()
-          .describe('Source names or ids from list_scopes.'),
+          .describe(
+            'Source names or ids inside the project, from list_scopes. Needs project.',
+          ),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     ({ query, project, sources }) =>
       runTool('search', async () => {
-        if (project !== undefined && sources !== undefined) {
-          throw new ToolError('Use either project or sources, not both.');
+        if (project === undefined && sources !== undefined) {
+          throw new ToolError('Name the project that contains the sources.');
         }
         const request: RetrieveRequest = { query };
         if (project !== undefined) {
-          request.projectId = resolveProject(await api.getScopes(), project);
-        } else if (sources !== undefined) {
-          request.sourceIds = resolveSources(await api.getScopes(), sources);
+          const chosen = resolveProject(await api.getScopes(), project);
+          request.projectId = chosen.id;
+          if (sources !== undefined) {
+            request.sourceIds = resolveSources(chosen, sources);
+          }
         }
         const response = await api.retrieve(request);
         return {
           text: formatSearchResult(response),
           structured: { ...response },
-          counts: {
-            results: response.results.length,
-            excluded: response.excludedSourceCount,
-          },
+          counts: { results: response.results.length },
         };
       }),
   );

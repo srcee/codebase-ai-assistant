@@ -14,8 +14,8 @@ const TOKEN_PATTERN = /^[A-Za-z0-9_\-.~+/=]{1,512}$/;
 
 const STATUS_MESSAGES: Record<number, string> = {
   401: 'The API rejected the token. Set CAA_API_TOKEN_FILE to the API token file, or use the Docker stack, which adds the token itself.',
-  403: 'The API refused the request: a named source is not public, or the request was rejected. Mark the source public in the web UI.',
-  404: 'Sharing is disabled or the project does not exist. Set EXTERNAL_DISCLOSURE_ENABLED=true, mark sources public, and use list_scopes to see what can be searched.',
+  403: 'The API refused the request: the named project or source is not public, or the request was rejected. Make the project public in the web UI.',
+  404: 'Sharing is disabled. Set EXTERNAL_DISCLOSURE_ENABLED=true, make a project public, and use list_scopes to see what can be searched.',
   503: 'The API is not ready: the database or the local inference runtime is unavailable. Start them and check GET /health.',
 };
 

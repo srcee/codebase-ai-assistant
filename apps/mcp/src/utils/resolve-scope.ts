@@ -15,47 +15,62 @@ function resolveOne<T extends Named>(
   reference: string,
   label: string,
   describe: (candidate: T) => string,
-): string {
-  const wanted = reference.trim();
+  hint: string,
+): T {
+  const wanted = reference.trim().toLowerCase();
   const byId = candidates.find(
-    (candidate) => candidate.id.toLowerCase() === wanted.toLowerCase(),
+    (candidate) => candidate.id.toLowerCase() === wanted,
   );
-  if (byId) return byId.id;
+  if (byId) return byId;
   const byName = candidates.filter(
-    (candidate) => candidate.name.toLowerCase() === wanted.toLowerCase(),
+    (candidate) => candidate.name.toLowerCase() === wanted,
   );
-  if (byName.length === 1) return byName[0].id;
+  if (byName.length === 1) return byName[0];
   if (byName.length > 1) {
     throw new ToolError(
-      `The ${label} name "${wanted}" is ambiguous. Use one of these ids instead: ${byName.map(describe).join('; ')}.`,
+      `The ${label} name "${reference.trim()}" is ambiguous. Use one of these ids instead: ${byName.map(describe).join('; ')}.`,
     );
   }
   throw new ToolError(
-    `No public ${label} has the name or id "${wanted}". Call list_scopes to see what can be searched.`,
+    `No public ${label} has the name or id "${reference.trim()}". ${hint}`,
   );
 }
 
 const describeSource = (source: RetrieveScopeSource): string =>
   `${source.id} (${source.kind})`;
 const describeProject = (project: RetrieveScopeProject): string =>
-  `${project.id} (${project.shareableSourceCount} public sources)`;
+  `${project.id} (${project.sources.length} sources)`;
 
 /** A name or an id; an ambiguous name lists the candidates. */
 export function resolveProject(
   scopes: RetrieveScopesResponse,
   reference: string,
-): string {
-  return resolveOne(scopes.projects, reference, 'project', describeProject);
+): RetrieveScopeProject {
+  return resolveOne(
+    scopes.projects,
+    reference,
+    'project',
+    describeProject,
+    'Call list_scopes to see what can be searched.',
+  );
 }
 
+/** Names and ids are looked up inside the project only. */
 export function resolveSources(
-  scopes: RetrieveScopesResponse,
+  project: RetrieveScopeProject,
   references: readonly string[],
 ): string[] {
   return [
     ...new Set(
-      references.map((reference) =>
-        resolveOne(scopes.sources, reference, 'source', describeSource),
+      references.map(
+        (reference) =>
+          resolveOne(
+            project.sources,
+            reference,
+            'source',
+            describeSource,
+            `Call list_scopes to see the sources of the project "${project.name}".`,
+          ).id,
       ),
     ),
   ];

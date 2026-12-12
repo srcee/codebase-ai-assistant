@@ -1,49 +1,59 @@
-import type { RetrieveScopesResponse } from '@codebase-ai/contracts';
-import { faker } from '@codebase-ai/shared-testing';
+import {
+  faker,
+  retrieveScopeProjectFactory,
+  retrieveScopeSourceFactory,
+} from '@codebase-ai/shared-testing';
 import { formatScopes, NO_SCOPES_LINE } from './format-scopes';
 
 describe('formatScopes', () => {
-  it('explains how to share a source when none is public', () => {
-    expect(formatScopes({ sources: [], projects: [] })).toBe(NO_SCOPES_LINE);
+  it('explains how to share a project when none is public', () => {
+    expect(formatScopes({ projects: [] })).toBe(NO_SCOPES_LINE);
   });
 
-  it('lists sources and projects with their ids and counts', () => {
-    const scopes: RetrieveScopesResponse = {
-      sources: [
-        {
-          id: faker.string.uuid(),
-          name: 'billing-api',
-          kind: 'code_repository',
-        },
-      ],
-      projects: [
-        {
-          id: faker.string.uuid(),
-          name: 'Billing',
-          shareableSourceCount: 1,
-          excludedSourceCount: 2,
-        },
-      ],
-    };
+  it('lists each project with its sources, kinds, and ids', () => {
+    const code = retrieveScopeSourceFactory.build({
+      name: 'billing-api',
+      kind: 'code_repository',
+    });
+    const docs = retrieveScopeSourceFactory.build({
+      name: 'Billing Docs',
+      kind: 'document_collection',
+    });
+    const project = retrieveScopeProjectFactory.build({
+      name: 'Billing',
+      sources: [code, docs],
+    });
 
-    const text = formatScopes(scopes);
+    const text = formatScopes({ projects: [project] });
 
+    expect(text).toContain(`- Billing id=${project.id}`);
+    expect(text).toContain(`  - billing-api [code_repository] id=${code.id}`);
     expect(text).toContain(
-      `- billing-api [code_repository] id=${scopes.sources[0].id}`,
+      `  - Billing Docs [document_collection] id=${docs.id}`,
     );
-    expect(text).toContain(
-      `- Billing: 1 public, 2 private (excluded) id=${scopes.projects[0].id}`,
-    );
+  });
+
+  it('says so when a public project has no sources', () => {
+    const project = retrieveScopeProjectFactory.build({ sources: [] });
+
+    expect(formatScopes({ projects: [project] })).toContain('(no sources yet)');
   });
 
   it('keeps each name on one line', () => {
-    const text = formatScopes({
+    const project = retrieveScopeProjectFactory.build({
+      name: 'a\nb',
       sources: [
-        { id: faker.string.uuid(), name: 'a\nb', kind: 'document_collection' },
+        retrieveScopeSourceFactory.build({
+          id: faker.string.uuid(),
+          name: 'c\nd',
+          kind: 'document_collection',
+        }),
       ],
-      projects: [],
     });
 
-    expect(text).toContain('- a b [document_collection]');
+    const text = formatScopes({ projects: [project] });
+
+    expect(text).toContain('- a b id=');
+    expect(text).toContain('  - c d [document_collection]');
   });
 });

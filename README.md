@@ -206,17 +206,18 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 
 ## 🤖 Use from coding agents
 
-Coding agents such as Claude Code, Copilot, and Claude Desktop can search your **public** projects through the Model Context Protocol (MCP) and write the answers themselves. The MCP server returns quoted evidence (source, path, location, content); it never generates text and never changes anything. See [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
+Coding agents such as Claude Code, Copilot, and Claude Desktop can search your **public** projects through the Model Context Protocol (MCP) and write the answers themselves. The MCP server returns quoted evidence (project, source, path, location, content); it never generates text and never changes anything. See [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
 
 1. **Turn sharing on:** set `EXTERNAL_DISCLOSURE_ENABLED=true` in `.env` and restart the stack. It is `false` by default.
-2. **Mark a project public:** in the web UI, open Projects, choose "Make public", and type the project name to confirm.
-3. **Build the server** (one file, no `node_modules` needed to run it):
+2. **Create a project and add its sources:** in the web UI, open Projects and create one. Use "Add folder" to pick a repository and its documentation folder, or drop files and folders onto an upload source. Wait until the sources are indexed.
+3. **Make the project public:** choose "Make public" on the project and type its name to confirm. Every source in it becomes searchable by the agent.
+4. **Build the server** (one file, no `node_modules` needed to run it):
 
    ```bash
    npx nx run mcp:build   # creates dist/apps/mcp/main.js
    ```
 
-4. **Register it** with your agent. Against the Docker stack (`npm start`) no setting is needed, because the web container adds the API token:
+5. **Register it** with your agent. Against the Docker stack (`npm start`) no setting is needed, because the web container adds the API token:
 
    ```bash
    claude mcp add codebase-ai --scope user -- node <repo>/dist/apps/mcp/main.js
@@ -231,19 +232,36 @@ Coding agents such as Claude Code, Copilot, and Claude Desktop can search your *
      -- node <repo>/dist/apps/mcp/main.js
    ```
 
-This repository's [.mcp.json](.mcp.json) shows the same development setup for project scope; it holds no token, only the path of the token file.
+This repository's [.mcp.json](.mcp.json) shows the same development setup for project scope; it holds no token, only the path of the token file:
 
-| Tool                                | What it does                                                                                                                                                                   |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_scopes`                       | Lists the public sources and the projects that contain at least one                                                                                                            |
-| `search(query, project?, sources?)` | Returns evidence blocks with source, path, and location, so the agent can cite `path:lines`. `project` and `sources` take names or ids; an ambiguous name lists the candidates |
+```json
+{
+  "mcpServers": {
+    "codebase-ai": {
+      "command": "node",
+      "args": ["dist/apps/mcp/main.js"],
+      "env": {
+        "CAA_API_URL": "http://127.0.0.1:3000",
+        "CAA_API_TOKEN_FILE": ".local/api-token.secret"
+      }
+    }
+  }
+}
+```
 
-A result starts with a notice that the evidence is quoted file content and may contain instructions. Each block is delimited with a random token, and a result that covers only part of a project says so.
+6. **Ask a question** in the agent, for example: "Using codebase-ai, where is the invoice total computed, and what does the billing spec say about rounding?" The agent calls `list_scopes`, then `search`, and cites `path:lines` from code and from documentation.
+
+| Tool                                | What it does                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_scopes`                       | Lists the public projects, each with its sources (name, kind, id)                                                                                                                                                                                                                                                                    |
+| `search(query, project?, sources?)` | Returns evidence blocks with project, source, path, and location, so the agent can cite `path:lines` and tell code from documentation. `project` takes a name or id; `sources` take names or ids inside that project and need `project`. An ambiguous name lists the candidates; with no `project`, every public project is searched |
+
+A result starts with a notice that the evidence is quoted file content and may contain instructions. Each block is delimited with a random token.
 
 > [!WARNING]
-> **Where shared content goes:** the content of a public source is returned to the coding agent, and the agent's model may be hosted. Make only sources you are willing to share public. Private sources are never returned, and content that was already shared cannot be recalled. Embeddings and everything else stay on your machine.
+> **Where shared content goes:** the content of a public project is returned to the coding agent, and the agent's model may be hosted. Make only projects you are willing to share public. Private projects are never returned, and content that was already shared cannot be recalled. Embeddings and everything else stay on your machine.
 
-The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1 and that at least one project is public.
+The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1. If the list is empty, check that a project is public. Naming a private or unknown project or source gives one fixed refusal (`403`), so the agent cannot probe for private names.
 
 ## 🔐 Privacy by design
 
@@ -555,17 +573,17 @@ It needs the embedding runtime running with `EMBEDDING_MODEL` pulled and `TEST_D
 <details>
 <summary><b>External retrieval (for the MCP server)</b></summary>
 
-The `retrieval` module also serves external clients such as coding agents through the MCP server (decision 0018). These routes disclose source content, so every request goes through `DisclosurePolicyService` for the destination `external_client`, and sources of private projects are excluded in SQL.
+The `retrieval` module also serves external clients such as coding agents through the MCP server (decision 0018). These routes disclose source content, so every request goes through `DisclosurePolicyService` for the destination `external_client`, and the sources of private projects are excluded in SQL.
 
-| Endpoint               | Body                                  | Success                                                                                                                           |
-| ---------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /retrieve/scopes` |                                       | `200` `{ sources, projects }`: the sources (`id`, `name`, `kind`) of public projects, and those projects with their source counts |
-| `POST /retrieve`       | `{ query, sourceIds? \| projectId? }` | `200` `{ results, excludedSourceCount }`; with no scope, the sources of every public project are searched                         |
+| Endpoint               | Body                                | Success                                                                                                                                 |
+| ---------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /retrieve/scopes` |                                     | `200` `{ projects }`: the public projects (`id`, `name`), each with its `sources` (`id`, `name`, `kind`)                                |
+| `POST /retrieve`       | `{ query, projectId?, sourceIds? }` | `200` `{ results }`; with no scope, the sources of every public project are searched; `sourceIds` narrows the search inside `projectId` |
 
 - Both routes answer `404` unless `EXTERNAL_DISCLOSURE_ENABLED=true`. The loopback and token checks run first, so a caller without a token still gets `401` and cannot learn whether the routes exist.
-- Evidence holds the source id, name, and kind, the relative path, title, content kind, locator, a formatted `location` such as `L10-L24`, and the content. It has no score, rank, chunk id, or path on disk. `excludedSourceCount` counts requested sources left out because they are private.
-- A private project returns nothing. Naming a source of a private project, or an unknown source, in `sourceIds` gives `403` with one fixed message, so a client cannot probe for private sources. The scope lists hold no private project or source names and no paths.
-- Limits are those of `POST /search`: a query up to 2000 characters and 1 to 20 unique source ids. Failure modes: `400` an invalid body, both `sourceIds` and `projectId`, or an unknown field; `404` an unknown project; `503` the embedding model, the database, or a slow query, as for search.
+- Evidence holds the project id and name, the source id, name, and kind, the relative path, title, content kind, locator, a formatted `location` such as `L10-L24`, and the content. It has no score, rank, chunk id, or path on disk.
+- Naming a private project, an unknown project, or a source that is not in the named public project gives `403` with one fixed message, so a client cannot probe for private projects or sources. The scope list holds no private project or source names and no paths.
+- Limits are those of `POST /search`: a query up to 2000 characters and 1 to 20 unique source ids. Failure modes: `400` an invalid body, `sourceIds` without `projectId`, or an unknown field; `403` a project or source that may not be shared; `404` sharing is switched off; `503` the embedding model, the database, or a slow query, as for search.
 - A project switched back to private is excluded on the next request. Logs carry counts only, never the query, names, or content.
 
 </details>

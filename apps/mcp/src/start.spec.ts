@@ -12,6 +12,7 @@ import {
   CANARY_SECRET,
   CANARY_SHAREABLE_SOURCE,
   faker,
+  retrievedEvidenceFactory,
 } from '@codebase-ai/shared-testing';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,19 +72,8 @@ describe('start', () => {
       await writeFile(tokenFile, token);
       const evidence: RetrieveResponse = {
         results: [
-          {
-            sourceId: faker.string.uuid(),
-            sourceName: 'billing-api',
-            sourceKind: 'code_repository',
-            relativePath: 'src/invoice.ts',
-            title: null,
-            contentKind: 'code',
-            locator: { kind: 'lines', startLine: 1, endLine: 2 },
-            location: 'L1-L2',
-            content: CANARY_SHAREABLE_SOURCE,
-          },
+          retrievedEvidenceFactory.build({ content: CANARY_SHAREABLE_SOURCE }),
         ],
-        excludedSourceCount: 0,
       };
       api.on('POST', '/api/retrieve', (_req, res) =>
         respondJson(res, 200, evidence),

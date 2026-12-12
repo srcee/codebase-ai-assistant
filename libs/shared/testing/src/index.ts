@@ -12,4 +12,5 @@ export * from './lib/factories/health-response.factory';
 export * from './lib/factories/index-job-response.factory';
 export * from './lib/factories/inference-health.factory';
 export * from './lib/factories/project-response.factory';
+export * from './lib/factories/retrieve.factory';
 export * from './lib/factories/settings-response.factory';
