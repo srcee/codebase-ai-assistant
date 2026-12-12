@@ -12,7 +12,7 @@ import {
 } from 'class-validator';
 import type { SearchRequest } from '@codebase-ai/contracts';
 
-/** SearchScopeService rejects a request with both or neither scope. */
+/** `sourceIds` narrows the search inside the project; ProjectScopeService checks they belong to it. */
 export class SearchRequestDto implements SearchRequest {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -22,6 +22,9 @@ export class SearchRequestDto implements SearchRequest {
   @MaxLength(2000)
   query!: string;
 
+  @IsUUID()
+  projectId!: string;
+
   @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
@@ -29,8 +32,4 @@ export class SearchRequestDto implements SearchRequest {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   sourceIds?: string[];
-
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
 }

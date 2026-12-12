@@ -22,11 +22,11 @@ export const documentCollectionResponseFactory =
     const createdAt = faker.date.past();
     return {
       id: faker.string.uuid(),
+      projectId: faker.string.uuid(),
       name,
       origin,
       relativePath: origin === 'folder' ? name : null,
       status: faker.helpers.arrayElement(STATUSES),
-      privacyMode: 'local',
       createdAt: createdAt.toISOString(),
       updatedAt: faker.date
         .between({ from: createdAt, to: new Date() })

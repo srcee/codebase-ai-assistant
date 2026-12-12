@@ -33,6 +33,12 @@ describe('DisclosurePolicyService without disclosure enabled', () => {
     ).resolves.toEqual({ sourceIds: [], excludedCount: 0 });
   });
 
+  it('lists no projects without reading the database', async () => {
+    await expect(
+      policy.disclosableProjects('external_client'),
+    ).resolves.toEqual([]);
+  });
+
   it('does not accept an unlisted destination', async () => {
     // @ts-expect-error hosted_inference is not a destination yet
     await policy.disclosableSources('hosted_inference', []);

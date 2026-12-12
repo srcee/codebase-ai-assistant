@@ -1,16 +1,20 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
-import { asc, eq } from 'drizzle-orm';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { asc, inArray } from 'drizzle-orm';
 import type {
   RetrieveRequest,
   RetrieveScopesResponse,
   SourceKind,
 } from '@codebase-ai/contracts';
 import { DatabaseService, schema } from '@codebase-ai/server-database';
-import type { DisclosableSources } from '../../privacy/types/disclosable-sources';
 import { DisclosurePolicyService } from '../../privacy/services/disclosure-policy.service';
-import { SearchScopeService } from './search-scope.service';
+import type { DisclosableSources } from '../../privacy/types/disclosable-sources';
+import { ProjectScopeService } from '../../projects/services/project-scope.service';
 
-const { projects, projectSources, sources } = schema;
+const { sources } = schema;
 
 /** One fixed message, so a client cannot tell a private source from an unknown one. */
 export const SOURCE_NOT_SHAREABLE_MESSAGE =
@@ -21,89 +25,83 @@ export const SOURCE_NOT_SHAREABLE_MESSAGE =
 export class ExternalScopeService {
   constructor(
     private readonly database: DatabaseService,
-    private readonly scope: SearchScopeService,
+    private readonly projectScope: ProjectScopeService,
     private readonly policy: DisclosurePolicyService,
   ) {}
 
-  /** No scope means every source; naming a source that may not be shared gives 403. */
+  /** No scope means every public project; naming a source that may not be shared gives 403. */
   async resolve(
     request: Pick<RetrieveRequest, 'sourceIds' | 'projectId'>,
   ): Promise<DisclosableSources> {
-    const unscoped =
-      request.sourceIds === undefined && request.projectId === undefined;
-    const requested = unscoped
-      ? await this.allSourceIds()
-      : await this.scope.resolve(request);
+    const { sourceIds, projectId } = request;
+    if (sourceIds !== undefined && projectId !== undefined) {
+      throw new BadRequestException('Send either sourceIds or projectId.');
+    }
+    const requested =
+      projectId !== undefined
+        ? await this.projectScope.resolveSourceIds(projectId)
+        : (sourceIds ?? (await this.publicSourceIds()));
     const disclosable = await this.policy.disclosableSources(
       'external_client',
       requested,
     );
-    if (request.sourceIds !== undefined && disclosable.excludedCount > 0) {
+    if (sourceIds !== undefined && disclosable.excludedCount > 0) {
       throw new ForbiddenException(SOURCE_NOT_SHAREABLE_MESSAGE);
     }
     return disclosable;
   }
 
+  /** Public projects and their sources; private ones are not named, and nothing is listed while disclosure is off. */
   async listScopes(): Promise<RetrieveScopesResponse> {
-    const sourceRows = await this.database.db
-      .select({ id: sources.id, name: sources.name, kind: sources.kind })
-      .from(sources)
-      .orderBy(asc(sources.name));
-    const { sourceIds } = await this.policy.disclosableSources(
-      'external_client',
-      sourceRows.map((row) => row.id),
-    );
-    const shareable = new Set(sourceIds);
-
-    const projectRows = await this.database.db
+    const projects = await this.policy.disclosableProjects('external_client');
+    if (projects.length === 0) return { sources: [], projects: [] };
+    const rows = await this.database.db
       .select({
-        id: projects.id,
-        name: projects.name,
-        sourceId: projectSources.sourceId,
+        id: sources.id,
+        projectId: sources.projectId,
+        name: sources.name,
+        kind: sources.kind,
       })
-      .from(projects)
-      .leftJoin(projectSources, eq(projectSources.projectId, projects.id))
-      .orderBy(asc(projects.name));
-    const byProject = new Map<
-      string,
-      { name: string; shareable: number; total: number }
-    >();
-    for (const row of projectRows) {
-      const entry = byProject.get(row.id) ?? {
-        name: row.name,
-        shareable: 0,
-        total: 0,
-      };
-      if (row.sourceId !== null) {
-        entry.total += 1;
-        if (shareable.has(row.sourceId)) entry.shareable += 1;
-      }
-      byProject.set(row.id, entry);
-    }
+      .from(sources)
+      .where(
+        inArray(
+          sources.projectId,
+          projects.map((project) => project.id),
+        ),
+      )
+      .orderBy(asc(sources.name), asc(sources.id));
 
     return {
-      sources: sourceRows
-        .filter((row) => shareable.has(row.id))
-        .map((row) => ({
-          id: row.id,
-          name: row.name,
-          kind: row.kind as SourceKind,
-        })),
-      projects: [...byProject]
-        .filter(([, entry]) => entry.shareable > 0)
-        .map(([id, entry]) => ({
-          id,
-          name: entry.name,
-          shareableSourceCount: entry.shareable,
-          excludedSourceCount: entry.total - entry.shareable,
-        })),
+      sources: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        kind: row.kind as SourceKind,
+      })),
+      projects: projects
+        .map((project) => ({
+          id: project.id,
+          name: project.name,
+          shareableSourceCount: rows.filter(
+            (row) => row.projectId === project.id,
+          ).length,
+          excludedSourceCount: 0,
+        }))
+        .filter((project) => project.shareableSourceCount > 0),
     };
   }
 
-  private async allSourceIds(): Promise<string[]> {
+  private async publicSourceIds(): Promise<string[]> {
+    const projects = await this.policy.disclosableProjects('external_client');
+    if (projects.length === 0) return [];
     const rows = await this.database.db
       .select({ id: sources.id })
-      .from(sources);
+      .from(sources)
+      .where(
+        inArray(
+          sources.projectId,
+          projects.map((project) => project.id),
+        ),
+      );
     return rows.map((row) => row.id);
   }
 }

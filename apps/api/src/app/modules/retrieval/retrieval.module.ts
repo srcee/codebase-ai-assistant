@@ -10,7 +10,6 @@ import { RetrievalDebugEnabledGuard } from './guards/retrieval-debug-enabled.gua
 import { ExternalScopeService } from './services/external-scope.service';
 import { LexicalSearchService } from './services/lexical-search.service';
 import { RetrievalService } from './services/retrieval.service';
-import { SearchScopeService } from './services/search-scope.service';
 import { VectorSearchService } from './services/vector-search.service';
 
 @Module({
@@ -22,9 +21,8 @@ import { VectorSearchService } from './services/vector-search.service';
     VectorSearchService,
     LexicalSearchService,
     RetrievalService,
-    SearchScopeService,
     ExternalScopeService,
   ],
-  exports: [RetrievalService, SearchScopeService],
+  exports: [RetrievalService],
 })
 export class RetrievalModule {}

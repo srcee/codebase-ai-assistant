@@ -12,6 +12,7 @@ import { PathRejectedError } from '../../codebases/errors/path-rejected.error';
 import { PathPolicyService } from '../../codebases/services/path-policy.service';
 import { relativeToAnyRoot } from '../../codebases/utils/relative-within';
 import { BlobStoreService } from '../../document-ingestion/services/blob-store.service';
+import { requireProject } from '../../projects/utils/require-project';
 import { toDocumentCollectionResponse } from '../mappers/to-document-collection-response';
 
 const { sources } = schema;
@@ -33,9 +34,11 @@ export class DocumentCollectionsService {
 
   /** The folder must sit inside ALLOWED_DOCUMENT_ROOTS; it is mirrored, never copied. */
   async registerFolder(
+    projectId: string,
     name: string,
     path: string,
   ): Promise<DocumentCollectionResponse> {
+    await requireProject(this.database, projectId);
     const resolved = await this.pathPolicy
       .resolve(path, 'document_collection')
       .catch((error) => {
@@ -48,6 +51,7 @@ export class DocumentCollectionsService {
     const [row] = await this.database.db
       .insert(sources)
       .values({
+        projectId,
         name,
         kind: 'document_collection',
         origin: 'folder',
@@ -63,10 +67,19 @@ export class DocumentCollectionsService {
   }
 
   /** Documents are added later through the upload endpoint; their originals live in DATA_DIR. */
-  async registerUpload(name: string): Promise<DocumentCollectionResponse> {
+  async registerUpload(
+    projectId: string,
+    name: string,
+  ): Promise<DocumentCollectionResponse> {
+    await requireProject(this.database, projectId);
     const [row] = await this.database.db
       .insert(sources)
-      .values({ name, kind: 'document_collection', origin: 'upload' })
+      .values({
+        projectId,
+        name,
+        kind: 'document_collection',
+        origin: 'upload',
+      })
       .returning();
     this.logger.log(`Upload collection registered id=${row.id}`);
     return toDocumentCollectionResponse(row, null);
@@ -102,7 +115,7 @@ export class DocumentCollectionsService {
     );
   }
 
-  /** Foreign keys cascade the delete to files, chunks, documents, jobs, and project links; a running sync stops before its next file. */
+  /** Foreign keys cascade the delete to files, chunks, documents, and jobs; a running sync stops before its next file. */
   async remove(id: string): Promise<void> {
     const [deleted] = await this.database.db
       .delete(sources)

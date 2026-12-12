@@ -15,10 +15,11 @@ export const codebaseResponseFactory = Factory.define<CodebaseResponse>(
     const createdAt = faker.date.past();
     return {
       id: faker.string.uuid(),
+      projectId: faker.string.uuid(),
       name,
+      origin: 'folder',
       relativePath: name,
       status: faker.helpers.arrayElement(STATUSES),
-      privacyMode: 'local',
       lastIndexedCommit: faker.git.commitSha(),
       createdAt: createdAt.toISOString(),
       updatedAt: faker.date

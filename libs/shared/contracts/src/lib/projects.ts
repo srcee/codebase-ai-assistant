@@ -11,19 +11,14 @@ export interface UpdateProjectRequest {
   description?: string | null;
 }
 
-export interface ReplaceProjectSourcesRequest {
-  sourceIds: string[];
-}
-
 export interface ProjectResponse {
   id: string;
   name: string;
   description: string | null;
-  sourceIds: string[];
-  /** `shareable` only when the project has sources and all of them are shareable. */
-  effectiveMode: PrivacyMode;
-  shareableSourceCount: number;
-  localSourceCount: number;
+  /** Every source of the project inherits it; `local` until the user makes the project public. */
+  privacyMode: PrivacyMode;
+  /** Null until the mode is changed for the first time. */
+  privacyModeChangedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }

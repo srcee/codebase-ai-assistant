@@ -11,8 +11,8 @@ import {
   extractCitationNumbers,
   filterCitationNumbers,
 } from '../../generation/utils/citation-markers';
+import { ProjectScopeService } from '../../projects/services/project-scope.service';
 import { RetrievalService } from '../../retrieval/services/retrieval.service';
-import { SearchScopeService } from '../../retrieval/services/search-scope.service';
 import type { RetrievedChunk } from '../../retrieval/types/retrieved-chunk';
 import {
   ABSTENTION_ANSWER,
@@ -28,7 +28,7 @@ import { ConversationsService } from './conversations.service';
 
 interface Exchange {
   conversationId: string;
-  projectId: string | null;
+  projectId: string;
   question: string;
   askedAt: Date;
   sourceIds: string[];
@@ -42,7 +42,7 @@ export class ChatService {
   private readonly logger = new Logger(ChatService.name);
 
   constructor(
-    private readonly scope: SearchScopeService,
+    private readonly scope: ProjectScopeService,
     private readonly retrieval: RetrievalService,
     private readonly generation: GenerationService,
     private readonly citations: CitationValidatorService,
@@ -65,12 +65,21 @@ export class ChatService {
     if (request.question.length > maxQuestionChars) {
       throw new QuestionTooLongError(maxQuestionChars);
     }
+    if (request.conversationId) {
+      await this.conversations.requireProject(
+        request.conversationId,
+        request.projectId,
+      );
+    }
     const exchange: Exchange = {
       conversationId: request.conversationId ?? randomUUID(),
-      projectId: request.projectId ?? null,
+      projectId: request.projectId,
       question: request.question,
       askedAt: new Date(),
-      sourceIds: await this.scope.resolve(request),
+      sourceIds: await this.scope.resolveSourceIds(
+        request.projectId,
+        request.sourceIds,
+      ),
       started: process.hrtime.bigint(),
       rewritten: false,
       droppedEvidence: 0,

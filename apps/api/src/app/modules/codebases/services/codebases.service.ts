@@ -12,6 +12,7 @@ import type {
   CodebaseResponse,
 } from '@codebase-ai/contracts';
 import { DatabaseService, schema } from '@codebase-ai/server-database';
+import { requireProject } from '../../projects/utils/require-project';
 import { PathRejectedError } from '../errors/path-rejected.error';
 import { toCodebaseResponse } from '../mappers/to-codebase-response';
 import { relativeToAnyRoot } from '../utils/relative-within';
@@ -32,6 +33,7 @@ export class CodebasesService {
   ) {}
 
   async register(request: CreateCodebaseRequest): Promise<CodebaseResponse> {
+    await requireProject(this.database, request.projectId);
     const resolved = await this.pathPolicy
       .resolve(request.path)
       .catch((error) => {
@@ -44,8 +46,10 @@ export class CodebasesService {
     const [row] = await this.database.db
       .insert(sources)
       .values({
+        projectId: request.projectId,
         name: request.name ?? (basename(resolved.canonicalPath) || 'codebase'),
         kind: 'code_repository',
+        origin: 'folder',
         canonicalPath: resolved.canonicalPath,
       })
       .onConflictDoNothing({ target: sources.canonicalPath })
@@ -79,7 +83,7 @@ export class CodebasesService {
     return toCodebaseResponse(row, relativeToAnyRoot(roots, row.canonicalPath));
   }
 
-  /** Foreign keys cascade the delete to files, chunks, jobs, and project links. */
+  /** Foreign keys cascade the delete to files, chunks, and jobs. */
   async remove(id: string): Promise<void> {
     const deleted = await this.database.db
       .delete(sources)

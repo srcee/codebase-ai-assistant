@@ -19,3 +19,12 @@
 .formPanel {
   background: var(--mantine-color-default-hover);
 }
+
+.identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.name {
+  flex: 1 1 16rem;
+}

@@ -2,15 +2,15 @@ import { Module } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '@codebase-ai/server-config';
 import { DatabaseModule } from '@codebase-ai/server-database';
 import { INFERENCE_PROVIDERS } from './constants/inference-providers';
-import { SourcePrivacyController } from './controllers/source-privacy.controller';
+import { ProjectPrivacyController } from './controllers/project-privacy.controller';
 import { DisclosurePolicyService } from './services/disclosure-policy.service';
 import { EgressHttpClient } from './services/egress-http-client.service';
-import { SourcePrivacyService } from './services/source-privacy.service';
+import { ProjectPrivacyService } from './services/project-privacy.service';
 import { INFERENCE_ENDPOINT } from './types/inference-endpoint';
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [SourcePrivacyController],
+  controllers: [ProjectPrivacyController],
   providers: [
     {
       provide: INFERENCE_ENDPOINT,
@@ -23,7 +23,7 @@ import { INFERENCE_ENDPOINT } from './types/inference-endpoint';
     },
     EgressHttpClient,
     DisclosurePolicyService,
-    SourcePrivacyService,
+    ProjectPrivacyService,
   ],
   exports: [EgressHttpClient, DisclosurePolicyService],
 })

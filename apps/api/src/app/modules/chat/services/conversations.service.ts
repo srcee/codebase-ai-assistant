@@ -10,6 +10,7 @@ import { DatabaseService, schema } from '@codebase-ai/server-database';
 import type { ConversationTurn } from '../../generation/types/grounded-answer-input';
 import { DEFAULT_PAGE_SIZE } from '../dto/page-query.dto';
 import { ConversationNotFoundError } from '../errors/conversation-not-found.error';
+import { ConversationProjectMismatchError } from '../errors/conversation-project-mismatch.error';
 import {
   toConversationSummary,
   toMessageResponse,
@@ -32,6 +33,17 @@ const titleOf = (question: string): string => {
 @Injectable()
 export class ConversationsService {
   constructor(private readonly database: DatabaseService) {}
+
+  /** A conversation keeps the project of its first turn. */
+  async requireProject(
+    conversationId: string,
+    projectId: string,
+  ): Promise<void> {
+    const conversation = await this.requireConversation(conversationId);
+    if (conversation.projectId !== projectId) {
+      throw new ConversationProjectMismatchError();
+    }
+  }
 
   /** Newest turns last, without abstentions; throws when the conversation does not exist. */
   async recentTurns(

@@ -6,6 +6,7 @@ import type {
   CodebaseResponse,
   IndexJobResponse,
   LatestIndexJobResponse,
+  ProjectResponse,
 } from '@codebase-ai/contracts';
 import type { AppConfig } from '@codebase-ai/server-config';
 import { type DatabaseHandle, schema } from '@codebase-ai/server-database';
@@ -64,6 +65,7 @@ describeWithDatabase('indexing API', (baseUrl) => {
   let handle: DatabaseHandle;
   let box: Sandbox;
   let config: AppConfig;
+  let projectId: string;
   const embedBatch = jest.fn<Promise<number[][]>, [readonly string[]]>();
 
   const api = () => authorizedAgent(app);
@@ -79,7 +81,10 @@ describeWithDatabase('indexing API', (baseUrl) => {
       `repo-${faker.string.alphanumeric(10).toLowerCase()}`,
     );
     writeFiles(path, files);
-    const response = await api().post('/codebases').send({ path }).expect(201);
+    const response = await api()
+      .post('/codebases')
+      .send({ projectId, path })
+      .expect(201);
     return { id: (response.body as CodebaseResponse).id, path };
   };
 
@@ -131,16 +136,20 @@ describeWithDatabase('indexing API', (baseUrl) => {
     });
   }, DATABASE_SETUP_TIMEOUT_MS);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     embedBatch.mockReset();
     embedBatch.mockImplementation(async (texts) =>
       buildEmbeddingVectors(texts.length, config.inference.embeddingDimensions),
     );
+    projectId = (
+      (await api().post('/projects').send({ name: 'Indexing' }).expect(201))
+        .body as ProjectResponse
+    ).id;
   });
 
   afterEach(async () => {
     await runner().whenIdle();
-    await handle.db.delete(sources);
+    await handle.db.delete(schema.projects);
     jest.restoreAllMocks();
   });
 
@@ -516,7 +525,7 @@ describeWithDatabase('indexing API', (baseUrl) => {
       const sample = buildSampleRepository(box);
       const registered = await api()
         .post('/codebases')
-        .send({ path: sample.path })
+        .send({ projectId, path: sample.path })
         .expect(201);
       const id = (registered.body as CodebaseResponse).id;
 

@@ -1,6 +1,6 @@
 import { Logger, type INestApplication } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import type { SourcePrivacyResponse } from '@codebase-ai/contracts';
+import type { ProjectResponse } from '@codebase-ai/contracts';
 import {
   DatabaseService,
   type DatabaseHandle,
@@ -9,8 +9,8 @@ import {
 import {
   DATABASE_SETUP_TIMEOUT_MS,
   describeWithDatabase,
-  folderCollectionFactory,
   prepareDedicatedDatabase,
+  projectFactory,
   sourceFactory,
 } from '@codebase-ai/server-database/testing';
 import { testConfig } from '@codebase-ai/server-testing';
@@ -19,9 +19,9 @@ import { authorizedAgent } from '../../../testing/authorized-agent';
 import { createTestApp } from '../../../testing/create-test-app';
 import { DisclosurePolicyService } from './services/disclosure-policy.service';
 
-const { sources } = schema;
+const { projects } = schema;
 
-describeWithDatabase('privacy modes', (baseUrl) => {
+describeWithDatabase('project privacy modes', (baseUrl) => {
   let app: INestApplication;
   let handle: DatabaseHandle;
 
@@ -29,9 +29,11 @@ describeWithDatabase('privacy modes', (baseUrl) => {
   const dbOptions = () => ({ transient: { db: handle.db } });
   const policy = () => app.get(DisclosurePolicyService);
   const setMode = (id: string, body: object) =>
-    api().put(`/sources/${id}/privacy-mode`).send(body);
-  const modeOf = async (id: string) =>
-    (await handle.db.select().from(sources).where(eq(sources.id, id)))[0];
+    api().put(`/projects/${id}/privacy-mode`).send(body);
+  const stored = async (id: string) =>
+    (await handle.db.select().from(projects).where(eq(projects.id, id)))[0];
+  const newProject = (values: Partial<typeof projects.$inferInsert> = {}) =>
+    projectFactory.create(values, dbOptions());
 
   beforeAll(async () => {
     const prepared = await prepareDedicatedDatabase(baseUrl, 'privacy');
@@ -46,7 +48,7 @@ describeWithDatabase('privacy modes', (baseUrl) => {
 
   afterEach(async () => {
     jest.restoreAllMocks();
-    await handle.db.delete(sources);
+    await handle.db.delete(projects);
   });
 
   afterAll(async () => {
@@ -54,48 +56,36 @@ describeWithDatabase('privacy modes', (baseUrl) => {
     await handle?.pool.end();
   });
 
-  describe('PUT /sources/:id/privacy-mode', () => {
-    it('makes a source shareable when the name is confirmed', async () => {
-      const source = await sourceFactory.create({}, dbOptions());
+  describe('PUT /projects/:id/privacy-mode', () => {
+    it('makes a project public when the name is confirmed', async () => {
+      const project = await newProject();
 
-      const response = await setMode(source.id, {
+      const response = await setMode(project.id, {
         mode: 'shareable',
-        confirmName: source.name,
+        confirmName: project.name,
       }).expect(200);
 
-      expect(response.body).toEqual({
-        id: source.id,
+      expect(response.body).toMatchObject({
+        id: project.id,
         privacyMode: 'shareable',
         privacyModeChangedAt: expect.any(String),
       });
-      const stored = await modeOf(source.id);
-      expect(stored.privacyMode).toBe('shareable');
-      expect(stored.privacyModeChangedAt).toBeInstanceOf(Date);
-      const listed = await api().get(`/codebases/${source.id}`).expect(200);
-      expect(listed.body.privacyMode).toBe('shareable');
-    });
-
-    it('works for document collections', async () => {
-      const collection = await folderCollectionFactory.create({}, dbOptions());
-      await setMode(collection.id, {
-        mode: 'shareable',
-        confirmName: collection.name,
-      }).expect(200);
-      const response = await api()
-        .get(`/document-collections/${collection.id}`)
-        .expect(200);
-      expect(response.body.privacyMode).toBe('shareable');
+      const row = await stored(project.id);
+      expect(row.privacyMode).toBe('shareable');
+      expect(row.privacyModeChangedAt).toBeInstanceOf(Date);
+      const fetched = await api().get(`/projects/${project.id}`).expect(200);
+      expect(fetched.body.privacyMode).toBe('shareable');
     });
 
     it.each([
       ['no confirmName', () => ({ mode: 'shareable' })],
       ['an empty confirmName', () => ({ mode: 'shareable', confirmName: '' })],
     ])(
-      'rejects shareable with %s and keeps the source local',
-      async (_l, body) => {
-        const source = await sourceFactory.create({}, dbOptions());
-        await setMode(source.id, body()).expect(400);
-        expect((await modeOf(source.id)).privacyMode).toBe('local');
+      'rejects shareable with %s and keeps the project private',
+      async (_label, body) => {
+        const project = await newProject();
+        await setMode(project.id, body()).expect(400);
+        expect((await stored(project.id)).privacyMode).toBe('local');
       },
     );
 
@@ -104,40 +94,36 @@ describeWithDatabase('privacy modes', (baseUrl) => {
       ['a different case', (name: string) => name.toUpperCase()],
       ['surrounding spaces', (name: string) => ` ${name} `],
     ])('rejects shareable with %s', async (_label, confirm) => {
-      const source = await sourceFactory.create(
-        { name: `Mixed-${faker.string.alpha(6)}` },
-        dbOptions(),
-      );
-      await setMode(source.id, {
+      const project = await newProject({
+        name: `Mixed-${faker.string.alpha(6)}`,
+      });
+      await setMode(project.id, {
         mode: 'shareable',
-        confirmName: confirm(source.name),
+        confirmName: confirm(project.name),
       }).expect(400);
-      const stored = await modeOf(source.id);
-      expect(stored.privacyMode).toBe('local');
-      expect(stored.privacyModeChangedAt).toBeNull();
+      const row = await stored(project.id);
+      expect(row.privacyMode).toBe('local');
+      expect(row.privacyModeChangedAt).toBeNull();
     });
 
-    it('changes back to local without a confirmation', async () => {
-      const source = await sourceFactory.create(
-        { privacyMode: 'shareable' },
-        dbOptions(),
-      );
-      const response = await setMode(source.id, { mode: 'local' }).expect(200);
+    it('changes back to private without a confirmation', async () => {
+      const project = await newProject({ privacyMode: 'shareable' });
+      const response = await setMode(project.id, { mode: 'local' }).expect(200);
       expect(response.body).toMatchObject({
-        id: source.id,
+        id: project.id,
         privacyMode: 'local',
         privacyModeChangedAt: expect.any(String),
       });
-      expect((await modeOf(source.id)).privacyMode).toBe('local');
+      expect((await stored(project.id)).privacyMode).toBe('local');
     });
 
     it('keeps the change time when the mode is already set', async () => {
-      const source = await sourceFactory.create({}, dbOptions());
-      const body = { mode: 'shareable', confirmName: source.name };
-      const first = (await setMode(source.id, body).expect(200))
-        .body as SourcePrivacyResponse;
-      const second = (await setMode(source.id, body).expect(200))
-        .body as SourcePrivacyResponse;
+      const project = await newProject();
+      const body = { mode: 'shareable', confirmName: project.name };
+      const first = (await setMode(project.id, body).expect(200))
+        .body as ProjectResponse;
+      const second = (await setMode(project.id, body).expect(200))
+        .body as ProjectResponse;
       expect(second.privacyModeChangedAt).toBe(first.privacyModeChangedAt);
     });
 
@@ -151,8 +137,16 @@ describeWithDatabase('privacy modes', (baseUrl) => {
       ['an unknown mode', { mode: 'public' }],
       ['an unknown field', { mode: 'local', extra: true }],
     ])('rejects %s', async (_label, body) => {
+      const project = await newProject();
+      await setMode(project.id, body).expect(400);
+    });
+
+    it('no longer exists on sources', async () => {
       const source = await sourceFactory.create({}, dbOptions());
-      await setMode(source.id, body).expect(400);
+      await api()
+        .put(`/sources/${source.id}/privacy-mode`)
+        .send({ mode: 'local' })
+        .expect(404);
     });
 
     it('logs the id and both modes, never the name', async () => {
@@ -162,27 +156,32 @@ describeWithDatabase('privacy modes', (baseUrl) => {
         .mockImplementation(
           (message: unknown) => void lines.push(String(message)),
         );
-      const source = await sourceFactory.create({}, dbOptions());
+      const project = await newProject();
 
-      await setMode(source.id, {
+      await setMode(project.id, {
         mode: 'shareable',
-        confirmName: source.name,
+        confirmName: project.name,
       }).expect(200);
 
       expect(lines).toContain(
-        `Source privacy mode changed id=${source.id} from=local to=shareable`,
+        `Project privacy mode changed id=${project.id} from=local to=shareable`,
       );
-      assertNotLeaked(lines, source.name);
+      assertNotLeaked(lines, project.name);
     });
   });
 
   describe('DisclosurePolicyService', () => {
-    it('lets only shareable sources through and counts the rest', async () => {
+    it('lets only sources of public projects through and counts the rest', async () => {
+      const publicProject = await newProject({ privacyMode: 'shareable' });
+      const privateProject = await newProject();
       const shareable = await sourceFactory.create(
-        { privacyMode: 'shareable' },
+        { projectId: publicProject.id },
         dbOptions(),
       );
-      const local = await sourceFactory.create({}, dbOptions());
+      const local = await sourceFactory.create(
+        { projectId: privateProject.id },
+        dbOptions(),
+      );
 
       const result = await policy().disclosableSources('external_client', [
         shareable.id,
@@ -193,8 +192,9 @@ describeWithDatabase('privacy modes', (baseUrl) => {
     });
 
     it('excludes unknown ids', async () => {
+      const publicProject = await newProject({ privacyMode: 'shareable' });
       const shareable = await sourceFactory.create(
-        { privacyMode: 'shareable' },
+        { projectId: publicProject.id },
         dbOptions(),
       );
       const unknown = faker.string.uuid();
@@ -207,26 +207,40 @@ describeWithDatabase('privacy modes', (baseUrl) => {
       expect(result).toEqual({ sourceIds: [shareable.id], excludedCount: 1 });
     });
 
-    it('excludes a source on the next call after it is made local', async () => {
-      const source = await sourceFactory.create({}, dbOptions());
-      await setMode(source.id, {
+    it('excludes every source on the next call after its project is made private', async () => {
+      const project = await newProject();
+      const source = await sourceFactory.create(
+        { projectId: project.id },
+        dbOptions(),
+      );
+      await setMode(project.id, {
         mode: 'shareable',
-        confirmName: source.name,
+        confirmName: project.name,
       }).expect(200);
       await expect(
         policy().disclosableSources('external_client', [source.id]),
       ).resolves.toEqual({ sourceIds: [source.id], excludedCount: 0 });
 
-      await setMode(source.id, { mode: 'local' }).expect(200);
+      await setMode(project.id, { mode: 'local' }).expect(200);
 
       await expect(
         policy().disclosableSources('external_client', [source.id]),
       ).resolves.toEqual({ sourceIds: [], excludedCount: 1 });
     });
 
-    it('discloses nothing while the switch is off, even for shareable sources', async () => {
-      const shareable = await sourceFactory.create(
-        { privacyMode: 'shareable' },
+    it('lists public projects only', async () => {
+      const publicProject = await newProject({ privacyMode: 'shareable' });
+      await newProject();
+
+      await expect(
+        policy().disclosableProjects('external_client'),
+      ).resolves.toEqual([{ id: publicProject.id, name: publicProject.name }]);
+    });
+
+    it('discloses nothing while the switch is off, even for public projects', async () => {
+      const publicProject = await newProject({ privacyMode: 'shareable' });
+      const source = await sourceFactory.create(
+        { projectId: publicProject.id },
         dbOptions(),
       );
       const disabled = new DisclosurePolicyService(
@@ -235,8 +249,11 @@ describeWithDatabase('privacy modes', (baseUrl) => {
       );
 
       await expect(
-        disabled.disclosableSources('external_client', [shareable.id]),
+        disabled.disclosableSources('external_client', [source.id]),
       ).resolves.toEqual({ sourceIds: [], excludedCount: 1 });
+      await expect(
+        disabled.disclosableProjects('external_client'),
+      ).resolves.toEqual([]);
     });
   });
 });

@@ -16,10 +16,11 @@ describe('toCodebaseResponse', () => {
 
     expect(toCodebaseResponse(row, relativePath)).toEqual({
       id: row.id,
+      projectId: row.projectId,
       name: row.name,
+      origin: 'folder',
       relativePath,
       status: 'ready',
-      privacyMode: 'local',
       lastIndexedCommit: row.lastIndexedCommit,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
@@ -30,11 +31,6 @@ describe('toCodebaseResponse', () => {
     const response = toCodebaseResponse(sourceFactory.build(), null);
     expect(response.relativePath).toBeNull();
     expect(response.lastIndexedCommit).toBeNull();
-  });
-
-  it('reports a shareable source', () => {
-    const row = sourceFactory.build({ privacyMode: 'shareable' });
-    expect(toCodebaseResponse(row, null).privacyMode).toBe('shareable');
   });
 
   it('never exposes the canonical path', () => {

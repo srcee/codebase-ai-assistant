@@ -22,10 +22,12 @@ const ORIGINS: { value: DocumentOrigin; label: string }[] = [
 ];
 
 interface RegisterCollectionFormProps {
+  projectId: string;
   onRegistered: () => void;
 }
 
 export function RegisterCollectionForm({
+  projectId,
   onRegistered,
 }: RegisterCollectionFormProps) {
   const [name, setName] = useState('');
@@ -42,8 +44,8 @@ export function RegisterCollectionForm({
     try {
       const body: CreateDocumentCollectionRequest =
         origin === 'folder'
-          ? { name: name.trim(), origin, path: path.trim() }
-          : { name: name.trim(), origin };
+          ? { projectId, name: name.trim(), origin, path: path.trim() }
+          : { projectId, name: name.trim(), origin };
       await sendJson<DocumentCollectionResponse>(
         'POST',
         '/document-collections',

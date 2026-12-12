@@ -10,7 +10,6 @@ import {
   indexJobFactory,
   prepareDedicatedDatabase,
   projectFactory,
-  projectSourceFactory,
   sourceFactory,
   sourceFileFactory,
 } from '@codebase-ai/server-database/testing';
@@ -30,13 +29,17 @@ describeWithDatabase('codebases API', (baseUrl) => {
   let app: INestApplication;
   let handle: DatabaseHandle;
   let box: Sandbox;
+  let projectId: string;
 
   // Distinct tokens so "not echoed" assertions cannot match unrelated text.
   const secretName = `secret-${faker.string.alphanumeric(10)}`;
   const serverName = `srv-${faker.string.alphanumeric(10)}`;
 
   const api = () => authorizedAgent(app);
-  const register = (body: object) => api().post('/codebases').send(body);
+  const register = (body: object) =>
+    api()
+      .post('/codebases')
+      .send({ projectId, ...body });
   const registerCodebase = async (name: string): Promise<CodebaseResponse> =>
     (await register({ path: join(box.root, name) }).expect(201))
       .body as CodebaseResponse;
@@ -62,10 +65,13 @@ describeWithDatabase('codebases API', (baseUrl) => {
     });
   }, DATABASE_SETUP_TIMEOUT_MS);
 
+  beforeEach(async () => {
+    projectId = (await projectFactory.create({}, dbOptions())).id;
+  });
+
   afterEach(async () => {
     jest.restoreAllMocks();
     await handle.db.delete(schema.projects);
-    await handle.db.delete(schema.sources);
   });
 
   afterAll(async () => {
@@ -81,10 +87,11 @@ describeWithDatabase('codebases API', (baseUrl) => {
       }).expect(201);
       expect(response.body).toEqual({
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        projectId,
         name: 'alpha',
+        origin: 'folder',
         relativePath: 'alpha',
         status: 'registered',
-        privacyMode: 'local',
         lastIndexedCommit: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
@@ -211,6 +218,20 @@ describeWithDatabase('codebases API', (baseUrl) => {
       await register(body).expect(400);
     });
 
+    it('requires a project that exists', async () => {
+      const path = join(box.root, 'alpha');
+      await api().post('/codebases').send({ path }).expect(400);
+      await api()
+        .post('/codebases')
+        .send({ path, projectId: 'not-a-uuid' })
+        .expect(400);
+      await api()
+        .post('/codebases')
+        .send({ path, projectId: faker.string.uuid() })
+        .expect(404);
+      await api().get('/codebases').expect(200).expect([]);
+    });
+
     it('does not store anything for rejected requests', async () => {
       await register({ path: join(box.root, 'alpha'), extra: true }).expect(
         400,
@@ -252,7 +273,7 @@ describeWithDatabase('codebases API', (baseUrl) => {
   });
 
   describe('deletion cascade', () => {
-    it('removes files, chunks, jobs, and project links with the codebase', async () => {
+    it('removes files, chunks, and jobs with the codebase and keeps the project', async () => {
       const created = await registerCodebase('alpha');
       const file = await sourceFileFactory.create(
         { sourceId: created.id },
@@ -261,11 +282,6 @@ describeWithDatabase('codebases API', (baseUrl) => {
       await indexJobFactory.create({ sourceId: created.id }, dbOptions());
       await chunkFactory.create(
         { sourceId: created.id, fileId: file.id },
-        dbOptions(),
-      );
-      const project = await projectFactory.create({}, dbOptions());
-      await projectSourceFactory.create(
-        { projectId: project.id, sourceId: created.id },
         dbOptions(),
       );
 
@@ -280,7 +296,6 @@ describeWithDatabase('codebases API', (baseUrl) => {
       expect(await count('source_files')).toBe(0);
       expect(await count('chunks')).toBe(0);
       expect(await count('index_jobs')).toBe(0);
-      expect(await count('project_sources')).toBe(0);
       expect(await count('projects')).toBe(1);
     });
 

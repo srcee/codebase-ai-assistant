@@ -50,6 +50,13 @@
       "when": 1797004907381,
       "tag": "0006_embedding_1024_dimensions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797074764251,
+      "tag": "0007_projects_as_privacy_boundary",
+      "breakpoints": true
     }
   ]
 }

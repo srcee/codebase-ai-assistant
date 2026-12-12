@@ -45,7 +45,7 @@ cd codebase-ai-assistant
 npm start
 ```
 
-**3. Open http://localhost:28731** and register any repository or documentation folder under your home directory by pasting its path, for example `C:\Users\you\projects\my-app` or `~/projects/my-app`.
+**3. Open http://localhost:28731**, create a project, and add a repository or documentation folder under your home directory to it by pasting its path, for example `C:\Users\you\projects\my-app` or `~/projects/my-app`.
 
 > [!TIP]
 > Prefer a smaller or different chat model? Pull it, then set `CHAT_MODEL` in `.env` (created on the first run). `npm start` lists your installed models if the configured one is missing.
@@ -102,7 +102,7 @@ TypeScript and JavaScript are chunked by symbol, 40+ other languages by lines. I
 
 ### 📚 Documents and projects
 
-Index Markdown and text documentation from a folder or by upload, split by heading with tables kept intact. Group repositories and docs into projects and ask across all of them at once.
+Index Markdown and text documentation from a folder or by upload, split by heading with tables kept intact. Group repositories and docs into projects and ask across all of them at once. A project is also the unit of privacy.
 
 </td>
 </tr>
@@ -206,10 +206,10 @@ The API binds to `127.0.0.1` and only talks to inference on `127.0.0.1`, inside 
 
 ## 🤖 Use from coding agents
 
-Coding agents such as Claude Code, Copilot, and Claude Desktop can search your **public** sources through the Model Context Protocol (MCP) and write the answers themselves. The MCP server returns quoted evidence (source, path, location, content); it never generates text and never changes anything. See [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
+Coding agents such as Claude Code, Copilot, and Claude Desktop can search your **public** projects through the Model Context Protocol (MCP) and write the answers themselves. The MCP server returns quoted evidence (source, path, location, content); it never generates text and never changes anything. See [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
 
 1. **Turn sharing on:** set `EXTERNAL_DISCLOSURE_ENABLED=true` in `.env` and restart the stack. It is `false` by default.
-2. **Mark sources public:** in the web UI, open Sources, choose "Make public", and type the source name to confirm.
+2. **Mark a project public:** in the web UI, open Projects, choose "Make public", and type the project name to confirm.
 3. **Build the server** (one file, no `node_modules` needed to run it):
 
    ```bash
@@ -243,7 +243,7 @@ A result starts with a notice that the evidence is quoted file content and may c
 > [!WARNING]
 > **Where shared content goes:** the content of a public source is returned to the coding agent, and the agent's model may be hosted. Make only sources you are willing to share public. Private sources are never returned, and content that was already shared cannot be recalled. Embeddings and everything else stay on your machine.
 
-The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1 and that at least one source is public.
+The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1 and that at least one project is public.
 
 ## 🔐 Privacy by design
 
@@ -255,7 +255,7 @@ The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be
 - **Path policy:** sources must sit inside allowed roots (your home directory by default); links that escape them are rejected.
 - **Secrets stay out:** secret filenames, `.env` files, keys, and secret-looking content are never indexed, and logs never contain code, prompts, or tokens.
 - **Untrusted input:** indexed files are treated as possible prompt injection and are never placed in the system prompt.
-- **Source privacy modes:** every source is `local` (private) unless you change it. `shareable` marks a source as allowed to go to an external destination. Nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the source is shareable, and then only to external clients that ask through the MCP server (see [Use from coding agents](#-use-from-coding-agents)). See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md) and [decision 0018](docs/decisions/0018-mcp-retrieval-server.md).
+- **Project privacy modes:** every project is `local` (private) unless you change it, and its sources inherit the mode. `shareable` (public) marks a project's sources as allowed to go to an external destination. Nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the project is shareable, and then only to external clients that ask through the MCP server (see [Use from coding agents](#-use-from-coding-agents)). See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md), [decision 0018](docs/decisions/0018-mcp-retrieval-server.md), and [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
 
 ## 🗺️ Roadmap
 
@@ -431,39 +431,35 @@ The `indexing` module runs discovery, chunking, and embedding for a registered c
 <details>
 <summary><b>Projects</b></summary>
 
-A project groups sources (code repositories and document collections) so one search can span them. See [decision 0009](docs/decisions/0009-knowledge-sources-and-projects.md).
+A project groups sources (code repositories and document collections) so one search can span them, and it is the unit of privacy. Every source belongs to exactly one project. See [decision 0009](docs/decisions/0009-knowledge-sources-and-projects.md) and [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
 
-| Endpoint                    | Body                      | Success                                                                                                           |
-| --------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `POST /projects`            | `{ name, description? }`  | `201` with the project and an empty `sourceIds`                                                                   |
-| `GET /projects`             |                           | `200` with a list ordered by name                                                                                 |
-| `GET /projects/:id`         |                           | `200` with the project                                                                                            |
-| `PATCH /projects/:id`       | `{ name?, description? }` | `200`; `description: null` clears it                                                                              |
-| `PUT /projects/:id/sources` | `{ sourceIds }`           | `200`; replaces the whole set (0 to 100 unique ids)                                                               |
-| `POST /projects/:id/sync`   |                           | `202` `{ started, alreadyActive }`: one job per source; a source with an active job is reported, not queued again |
-| `DELETE /projects/:id`      |                           | `204`; its sources and their chunks are kept                                                                      |
+| Endpoint                         | Body                      | Success                                                                                                           |
+| -------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST /projects`                 | `{ name, description? }`  | `201` with the project, always `local` (private)                                                                  |
+| `GET /projects`                  |                           | `200` with a list ordered by name                                                                                 |
+| `GET /projects/:id`              |                           | `200` with the project                                                                                            |
+| `PATCH /projects/:id`            | `{ name?, description? }` | `200`; `description: null` clears it                                                                              |
+| `PUT /projects/:id/privacy-mode` | `{ mode, confirmName? }`  | `200` with the project; `shareable` needs `confirmName` equal to the project name                                 |
+| `POST /projects/:id/sync`        |                           | `202` `{ started, alreadyActive }`: one job per source; a source with an active job is reported, not queued again |
+| `DELETE /projects/:id`           |                           | `204`; its sources, their indexes, and uploaded originals are deleted                                             |
 
 - Names are 1 to 100 characters without control characters and need not be unique; descriptions are up to 2000 characters.
-- A source can belong to several projects. Deleting a source removes it from every project.
-- Failure modes: `400` invalid body, malformed `:id`, or a source id that does not exist (the ids are not echoed, and the old set is kept); `404` unknown project; `503` no `DATABASE_URL`.
+- A source is added to a project when it is registered (`projectId` is required on `POST /codebases` and `POST /document-collections`); it cannot move to another project.
+- Failure modes: `400` invalid body or malformed `:id`; `404` unknown project; `503` no `DATABASE_URL`.
 - Logs carry project ids and source counts only.
 
 </details>
 
 <details>
-<summary><b>Source privacy</b></summary>
+<summary><b>Project privacy</b></summary>
 
-Every source (code repository or document collection) has a `privacyMode`: `local` (default) or `shareable`. Responses for codebases and document collections include it. A project's `effectiveMode` is `shareable` only when it has sources and all of them are shareable; its `shareableSourceCount` and `localSourceCount` say how many are which. Registration, update, sync, and upload requests never accept a mode (`400` for a body field).
-
-| Endpoint                        | Body                     | Success                                                                                                          |
-| ------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| `PUT /sources/:id/privacy-mode` | `{ mode, confirmName? }` | `200` with `{ id, privacyMode, privacyModeChangedAt }`; `shareable` needs `confirmName` equal to the source name |
+Every project has a `privacyMode`: `local` (default) or `shareable`, with `privacyModeChangedAt` (`null` until the first change). Its sources inherit the mode. Creation, update, registration, sync, and upload requests never accept a mode (`400` for a body field). The only route that changes it is `PUT /projects/:id/privacy-mode`.
 
 - Changing to `local` is immediate and needs no confirmation. Content already disclosed cannot be recalled.
-- Failure modes: `400` a wrong or missing `confirmName` for `shareable`, an unknown mode, an unknown field, or a malformed id; `404` unknown source; `503` no `DATABASE_URL`.
-- The log line holds the source id and both modes, never the name.
+- Failure modes: `400` a wrong or missing `confirmName` for `shareable`, an unknown mode, an unknown field, or a malformed id; `404` unknown project; `503` no `DATABASE_URL`.
+- The log line holds the project id and both modes, never the name.
 - `GET /settings` returns `{ "externalDisclosureEnabled": boolean }` (token required) so the web UI can tell whether sharing is switched on. It carries no paths or other configuration.
-- In the web UI, each source shows a Private or Public badge in the Sources view, the scope picker, and a project summary ("n of m sources public"). "Make public" opens a dialog that says where content may go and requires typing the source name. "Make private" applies at once. While `EXTERNAL_DISCLOSURE_ENABLED` is off, a hint says sharing is disabled on this machine; a failed settings read is treated the same way.
+- In the web UI, each project shows a Private or Public badge in the Projects view and the scope picker. "Make public" opens a dialog that says where content may go and requires typing the project name. "Make private" applies at once. While `EXTERNAL_DISCLOSURE_ENABLED` is off, a hint says sharing is disabled on this machine; a failed settings read is treated the same way.
 
 </details>
 
@@ -472,17 +468,17 @@ Every source (code repository or document collection) has a `privacyMode`: `loca
 
 A document collection is product documentation (specs, permission matrices, wiki exports) that is indexed next to code. It comes from a local folder or from uploads. A folder is mirrored, never copied: "Pull latest" re-indexes what changed. Folders can only be registered inside `ALLOWED_DOCUMENT_ROOTS` (same path rules as repositories, no `.git` needed). Uploaded originals are kept in a local content-addressed store under `DATA_DIR` (default `.local/data`, gitignored) so they can be re-indexed after a model or chunking change. See [decision 0010](docs/decisions/0010-document-storage-and-sync.md), [0011](docs/decisions/0011-parsing-worker-pool.md), and [0014](docs/decisions/0014-text-document-chunking.md).
 
-| Endpoint                                                 | Body                                                               | Success                                                                                                                            |
-| -------------------------------------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /document-collections`                             | `{ name, origin: 'folder', path }` or `{ name, origin: 'upload' }` | `201` with the collection; `relativePath` is relative to its document root, `null` for uploads                                     |
-| `GET /document-collections`                              |                                                                    | `200` with a list ordered by name                                                                                                  |
-| `GET /document-collections/:id`                          |                                                                    | `200` with the collection                                                                                                          |
-| `DELETE /document-collections/:id`                       |                                                                    | `204`; files, chunks, documents, jobs, and project links are deleted by cascade, then unreferenced originals; a running sync stops |
-| `POST /document-collections/:id/documents`               | multipart: a `path` field before each `file` part                  | `201` `{ stored, unchanged, skipped, job }`; stored documents start a sync job                                                     |
-| `DELETE /document-collections/:id/documents/:documentId` |                                                                    | `204`; the document's chunks go at once, its original once no document references it                                               |
-| `POST /document-collections/:id/sync`                    |                                                                    | `202` with the queued job ("Pull latest")                                                                                          |
-| `GET /document-collections/:id/changes`                  |                                                                    | `200` `{ new, changed, removed }`, found by hashing without parsing or embedding                                                   |
-| `GET /document-collections/:id/index-jobs/latest`        |                                                                    | `200` with `{ job, issues }`, as for codebases                                                                                     |
+| Endpoint                                                 | Body                                                                                     | Success                                                                                                             |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `POST /document-collections`                             | `{ projectId, name, origin: 'folder', path }` or `{ projectId, name, origin: 'upload' }` | `201` with the collection; `relativePath` is relative to its document root, `null` for uploads                      |
+| `GET /document-collections`                              |                                                                                          | `200` with a list ordered by name                                                                                   |
+| `GET /document-collections/:id`                          |                                                                                          | `200` with the collection                                                                                           |
+| `DELETE /document-collections/:id`                       |                                                                                          | `204`; files, chunks, documents, and jobs are deleted by cascade, then unreferenced originals; a running sync stops |
+| `POST /document-collections/:id/documents`               | multipart: a `path` field before each `file` part                                        | `201` `{ stored, unchanged, skipped, job }`; stored documents start a sync job                                      |
+| `DELETE /document-collections/:id/documents/:documentId` |                                                                                          | `204`; the document's chunks go at once, its original once no document references it                                |
+| `POST /document-collections/:id/sync`                    |                                                                                          | `202` with the queued job ("Pull latest")                                                                           |
+| `GET /document-collections/:id/changes`                  |                                                                                          | `200` `{ new, changed, removed }`, found by hashing without parsing or embedding                                    |
+| `GET /document-collections/:id/index-jobs/latest`        |                                                                                          | `200` with `{ job, issues }`, as for codebases                                                                      |
 
 - Markdown (`.md`, `.markdown`) is split by headings: each chunk is titled with its heading path (`Roles > Reviewer > Permissions`), has a `section` locator, and never crosses a heading. Tables become `table_rows` chunks with every row written as `Header: value` lines. Text before the first heading, front matter, and plain text (`.txt`) get a `lines` locator. Other formats are skipped as `unsupported-extension` (binaries such as PDF and images as `excluded-path`) until later stages add them.
 - Discovery uses the exclusion rules of code ingestion: secret filenames, built-in exclusions, `INGEST_EXCLUDE_PATTERNS`, and `.gitignore`. A file over `DOCUMENT_MAX_BYTES` is skipped as `too-large`. Binary content, invalid UTF-8, and secret-like content are skipped after hashing (`binary`, `invalid-encoding`, `secret-content`) and are not parsed again while unchanged.
@@ -512,8 +508,8 @@ The `retrieval` module finds the chunks that answer a question. `RetrievalServic
 - A locator says where a chunk sits in its file: `lines`, `section`, `page`, `table_rows`, `schema_entity`, or `image` (shape in `libs/shared/contracts`). It is checked by a CHECK constraint on its kind and parsed with zod when read, so a malformed row fails the request instead of reaching a prompt.
 - Vector search compares only chunks embedded with the current embedding identity, and sets `hnsw.iterative_scan` and `hnsw.ef_search` for the query so the source filter cannot starve the HNSW scan.
 - Full-text search is an OR query over lower-case alphanumeric terms from `chunks.search_terms`, so identifiers, camelCase parts, and dotted names match. A chunk containing the query as an adjacent phrase ranks first, which favors exact error strings. Terms are built by the app and bound as parameters, so query text cannot alter the SQL.
-- `POST /search` with `{ query, sourceIds }` (1 to 20 ids) or `{ query, projectId }` (query up to 2000 characters) returns `{ results }` for inspecting retrieval. The server resolves a project to its sources. It returns `404` unless `RETRIEVAL_DEBUG_ENDPOINT=true`, and the token and loopback checks run first. Treat the response as source code.
-- Failure modes: `503` when the embedding model is unavailable (there is no lexical-only fallback), when `DATABASE_URL` is unset, or when a query exceeds `DATABASE_STATEMENT_TIMEOUT_MS`; `400` for an invalid body, including both or neither of `sourceIds` and `projectId`; `404` for an unknown project.
+- `POST /search` with `{ query, projectId, sourceIds? }` (query up to 2000 characters; 1 to 20 `sourceIds` that must belong to the project) returns `{ results }` for inspecting retrieval. The server resolves the project to its sources. It returns `404` unless `RETRIEVAL_DEBUG_ENDPOINT=true`, and the token and loopback checks run first. Treat the response as source code.
+- Failure modes: `503` when the embedding model is unavailable (there is no lexical-only fallback), when `DATABASE_URL` is unset, or when a query exceeds `DATABASE_STATEMENT_TIMEOUT_MS`; `400` for an invalid body or a source outside the project; `404` for an unknown project.
 - Logs carry counts and timings only, never the query or chunk content.
 
 #### Evaluation
@@ -535,18 +531,18 @@ It needs the embedding runtime running with `EMBEDDING_MODEL` pulled and `TEST_D
 <details>
 <summary><b>External retrieval (for the MCP server)</b></summary>
 
-The `retrieval` module also serves external clients such as coding agents through the MCP server (decision 0018). These routes disclose source content, so every request goes through `DisclosurePolicyService` for the destination `external_client`, and `local` sources are excluded in SQL.
+The `retrieval` module also serves external clients such as coding agents through the MCP server (decision 0018). These routes disclose source content, so every request goes through `DisclosurePolicyService` for the destination `external_client`, and sources of private projects are excluded in SQL.
 
-| Endpoint               | Body                                  | Success                                                                                                                                          |
-| ---------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /retrieve/scopes` |                                       | `200` `{ sources, projects }`: shareable sources (`id`, `name`, `kind`) and projects with at least one, with their shareable and excluded counts |
-| `POST /retrieve`       | `{ query, sourceIds? \| projectId? }` | `200` `{ results, excludedSourceCount }`; with no scope, every shareable source is searched                                                      |
+| Endpoint               | Body                                  | Success                                                                                                                           |
+| ---------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /retrieve/scopes` |                                       | `200` `{ sources, projects }`: the sources (`id`, `name`, `kind`) of public projects, and those projects with their source counts |
+| `POST /retrieve`       | `{ query, sourceIds? \| projectId? }` | `200` `{ results, excludedSourceCount }`; with no scope, the sources of every public project are searched                         |
 
 - Both routes answer `404` unless `EXTERNAL_DISCLOSURE_ENABLED=true`. The loopback and token checks run first, so a caller without a token still gets `401` and cannot learn whether the routes exist.
 - Evidence holds the source id, name, and kind, the relative path, title, content kind, locator, a formatted `location` such as `L10-L24`, and the content. It has no score, rank, chunk id, or path on disk. `excludedSourceCount` counts requested sources left out because they are private.
-- A project is filtered to its shareable sources. Naming a private or unknown source in `sourceIds` gives `403` with one fixed message, so a client cannot probe for private sources. The scope lists hold no private source names and no paths.
+- A private project returns nothing. Naming a source of a private project, or an unknown source, in `sourceIds` gives `403` with one fixed message, so a client cannot probe for private sources. The scope lists hold no private project or source names and no paths.
 - Limits are those of `POST /search`: a query up to 2000 characters and 1 to 20 unique source ids. Failure modes: `400` an invalid body, both `sourceIds` and `projectId`, or an unknown field; `404` an unknown project; `503` the embedding model, the database, or a slow query, as for search.
-- A source switched to private is excluded on the next request. Logs carry counts only, never the query, names, or content.
+- A project switched back to private is excluded on the next request. Logs carry counts only, never the query, names, or content.
 
 </details>
 
@@ -555,12 +551,12 @@ The `retrieval` module also serves external clients such as coding agents throug
 
 The `chat` module answers a question from retrieved evidence through `GenerationService` and the chat port, cites it, and stores the conversation locally. See [decision 0013](docs/decisions/0013-chat-and-grounded-generation.md).
 
-| Endpoint                    | Body or query                                           | Success                                                                  |
-| --------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `POST /chat`                | `{ question, sourceIds \| projectId, conversationId? }` | `200` `text/event-stream`: `meta`, `token`..., then `done` or `error`    |
-| `GET /conversations`        | `?limit=1..100&cursor=`                                 | `200` `{ items, nextCursor }`, most recently updated first               |
-| `GET /conversations/:id`    | `?limit=1..100&cursor=`                                 | `200` with the conversation and a page of messages (oldest first, cited) |
-| `DELETE /conversations/:id` |                                                         | `204`; messages and citations are deleted with it                        |
+| Endpoint                    | Body or query                                          | Success                                                                  |
+| --------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `POST /chat`                | `{ question, projectId, sourceIds?, conversationId? }` | `200` `text/event-stream`: `meta`, `token`..., then `done` or `error`    |
+| `GET /conversations`        | `?limit=1..100&cursor=`                                | `200` `{ items, nextCursor }`, most recently updated first               |
+| `GET /conversations/:id`    | `?limit=1..100&cursor=`                                | `200` with the conversation and a page of messages (oldest first, cited) |
+| `DELETE /conversations/:id` |                                                        | `204`; messages and citations are deleted with it                        |
 
 - The `done` event holds the final `answer` (invalid citation markers removed), `status` (`complete`, `abstained`, or `unsupported` when the model answered without a valid citation), `citations` (`ordinal`, source, path, content kind, locator), `invalidCitations`, and `suggestions` for an abstained or unsupported answer. A citation is valid only if its number points at retrieved evidence whose chunk still exists in scope with the same path and locator.
 - Retrieved text goes into the prompt as untrusted, delimited evidence, never in the system message. The model, runtime, and provider come from configuration only; a request that names one gets `400`.
@@ -568,10 +564,10 @@ The `chat` module answers a question from retrieved evidence through `Generation
 - Without evidence, or when the best vector similarity is below `CHAT_MIN_VECTOR_SIMILARITY` and no lexically matched chunk contains at least `CHAT_MIN_TERM_COVERAGE` of the question's terms, the API abstains without calling the model.
 - Up to `CHAT_HISTORY_TURNS` earlier turns of the conversation (at most `CHAT_HISTORY_MAX_CHARS`) are sent as history, without their citation markers and without abstained turns. With `CHAT_REWRITE_FOLLOW_UPS`, a follow-up is first rewritten by the model into a standalone retrieval query (one extra call); the answer still uses the question as asked, and the rewritten query is never logged or stored.
 - A finished exchange is stored in one transaction; a stopped or failed answer stores nothing. Conversations are kept until deleted unless `CHAT_RETENTION_DAYS` is set, which purges conversations not updated for that long at startup and daily. Citations keep their path and locator after re-indexing removes the chunk (`chunkId` becomes `null`).
-- Failure modes, before the stream starts: `400` invalid body, both or neither scope, a question over `CHAT_MAX_QUESTION_CHARS`, or a bad cursor; `404` unknown project or conversation; `429` while `CHAT_MAX_CONCURRENT` answers are generating; `503` inference unavailable, model missing, `CHAT_GENERATION_TIMEOUT_MS` exceeded, or no `DATABASE_URL`. After it starts, failures arrive as an `error` event with a fixed message. Closing the connection stops generation.
+- Failure modes, before the stream starts: `400` invalid body, a source outside the project, a question over `CHAT_MAX_QUESTION_CHARS`, or a bad cursor; `404` unknown project or conversation; `409` a conversation continued in another project (start a new chat); `429` while `CHAT_MAX_CONCURRENT` answers are generating; `503` inference unavailable, model missing, `CHAT_GENERATION_TIMEOUT_MS` exceeded, or no `DATABASE_URL`. After it starts, failures arrive as an `error` event with a fixed message. Closing the connection stops generation.
 - Logs carry the conversation id, counts, citation counts, and timings only.
 
-The web app (`npm run start:web`, then open http://localhost:4200) has a minimal chat: pick a project, repository, or document collection, ask, stop an answer, and open or delete earlier conversations. Stage 17 builds the full UI. The header switches between light, dark, and system themes and between indigo, blue, and teal accents; both choices are kept in the browser's `localStorage`.
+The web app (`npm run start:web`, then open http://localhost:4200) has a minimal chat: pick a project, ask, stop an answer, and open or delete earlier conversations. Choosing another project starts a new chat, because a conversation keeps the project of its first turn. Stage 17 builds the full UI. The header switches between light, dark, and system themes and between indigo, blue, and teal accents; both choices are kept in the browser's `localStorage`.
 
 `chat.eval.spec.ts` indexes the evaluation corpus, asks every question of `questions.v1.json` plus the unanswerable questions of `chat-questions.v2.json` through `POST /chat` with the real local models, then asks the follow-up pairs of `chat-questions.v2.json` in one conversation each. It writes `reports/chat-<label>.json` and `.md`: citation validity, answers that cite an expected location (a groundedness proxy), abstention on unanswerable and answerable questions, follow-ups that cite an expected location, latency, and a table for a manual groundedness review. Use it to tune `CHAT_MIN_VECTOR_SIMILARITY` and `CHAT_MIN_TERM_COVERAGE`.
 

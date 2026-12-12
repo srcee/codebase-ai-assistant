@@ -1,10 +1,10 @@
 import type { IndexJobResponse } from './index-jobs';
-import type { SourceStatus } from './locators';
-import type { PrivacyMode } from './privacy';
+import type { SourceOrigin, SourceStatus } from './locators';
 
-export type DocumentOrigin = 'folder' | 'upload';
+export type DocumentOrigin = SourceOrigin;
 
 export interface CreateFolderCollectionRequest {
+  projectId: string;
   name: string;
   origin: 'folder';
   /** Absolute path of a directory inside one of the allowed document roots. */
@@ -12,6 +12,7 @@ export interface CreateFolderCollectionRequest {
 }
 
 export interface CreateUploadCollectionRequest {
+  projectId: string;
   name: string;
   origin: 'upload';
 }
@@ -22,12 +23,12 @@ export type CreateDocumentCollectionRequest =
 
 export interface DocumentCollectionResponse {
   id: string;
+  projectId: string;
   name: string;
   origin: DocumentOrigin;
   /** Forward-slash path relative to its allowed document root; null if no configured root contains it any more. */
   relativePath: string | null;
   status: SourceStatus;
-  privacyMode: PrivacyMode;
   createdAt: string;
   updatedAt: string;
 }

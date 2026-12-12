@@ -44,7 +44,7 @@ import { CHAT_PORT } from '../inference/types/chat-port';
 import { EMBEDDING_PORT } from '../inference/types/embedding-port';
 import { IndexJobRunnerService } from '../indexing/services/index-job-runner.service';
 
-const { chunks, documents, sourceFiles, sources } = schema;
+const { chunks, documents, sourceFiles } = schema;
 
 const MAX_BYTES = 2048;
 const MAX_FILES = 4;
@@ -60,6 +60,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
   let box: Sandbox;
   let dataDir: string;
   let answer: string;
+  let projectId: string;
   const prompts: ChatMessage[][] = [];
   const embedBatch = jest.fn<Promise<number[][]>, [readonly string[]]>();
 
@@ -77,12 +78,21 @@ describeWithDatabase('document uploads', (baseUrl) => {
   const tempFiles = () =>
     existsSync(join(dataDir, 'tmp')) ? readdirSync(join(dataDir, 'tmp')) : [];
 
-  const createUploadCollection = async (name = 'Uploads'): Promise<string> =>
+  const createProject = async (name = 'Docs'): Promise<string> =>
+    (
+      (await api().post('/projects').send({ name }).expect(201))
+        .body as ProjectResponse
+    ).id;
+
+  const createUploadCollection = async (
+    name = 'Uploads',
+    inProject = projectId,
+  ): Promise<string> =>
     (
       (
         await api()
           .post('/document-collections')
-          .send({ name, origin: 'upload' })
+          .send({ projectId: inProject, name, origin: 'upload' })
           .expect(201)
       ).body as DocumentCollectionResponse
     ).id;
@@ -161,20 +171,20 @@ describeWithDatabase('document uploads', (baseUrl) => {
     });
   }, DATABASE_SETUP_TIMEOUT_MS);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     prompts.length = 0;
     answer = 'No answer.';
     embedBatch.mockReset();
     embedBatch.mockImplementation(async (texts) =>
       texts.map(() => unitVector()),
     );
+    projectId = await createProject();
   });
 
   afterEach(async () => {
     await runner().whenIdle();
     await handle.db.delete(schema.conversations);
     await handle.db.delete(schema.projects);
-    await handle.db.delete(sources);
     jest.restoreAllMocks();
   });
 
@@ -434,7 +444,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
         .expect(400);
     });
 
-    it('rejects a privacy mode field and keeps the collection local', async () => {
+    it('rejects a privacy mode field and keeps the project private', async () => {
       const id = await createUploadCollection();
       await api()
         .post(`/document-collections/${id}/documents`)
@@ -447,9 +457,9 @@ describeWithDatabase('document uploads', (baseUrl) => {
         .send({ privacyMode: 'shareable' });
       await runner().whenIdle();
       const [row] = await handle.db
-        .select({ privacyMode: sources.privacyMode })
-        .from(sources)
-        .where(eq(sources.id, id));
+        .select({ privacyMode: schema.projects.privacyMode })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, projectId));
       expect(row.privacyMode).toBe('local');
     });
 
@@ -459,7 +469,12 @@ describeWithDatabase('document uploads', (baseUrl) => {
       const created = (
         await api()
           .post('/document-collections')
-          .send({ name: 'Folder', origin: 'folder', path: folder })
+          .send({
+            projectId,
+            name: 'Folder',
+            origin: 'folder',
+            path: folder,
+          })
           .expect(201)
       ).body as DocumentCollectionResponse;
       await send(created.id, [{ path: 'a.md', content: 'a' }]).expect(400);
@@ -518,7 +533,12 @@ describeWithDatabase('document uploads', (baseUrl) => {
       const created = (
         await api()
           .post('/document-collections')
-          .send({ name: 'Folder', origin: 'folder', path: folder })
+          .send({
+            projectId,
+            name: 'Folder',
+            origin: 'folder',
+            path: folder,
+          })
           .expect(201)
       ).body as DocumentCollectionResponse;
       await api()
@@ -578,12 +598,26 @@ describeWithDatabase('document uploads', (baseUrl) => {
       await api().delete(`/document-collections/${id}`).expect(204);
       expect(existsSync(blobPath(row.blobHash))).toBe(false);
     });
+
+    it('removes the blobs of a deleted project', async () => {
+      const id = await createUploadCollection();
+      await upload(id, [{ path: 'a.md', content: markdown('A', word()) }]);
+      const [row] = await documentsOf(id);
+      await api().delete(`/projects/${projectId}`).expect(204);
+      expect(await documentsOf(id)).toEqual([]);
+      expect(existsSync(blobPath(row.blobHash))).toBe(false);
+    });
   });
 
   describe('search and chat', () => {
     it('finds and cites an upload collection only within its project', async () => {
-      const member = await createUploadCollection('Member');
-      const outsider = await createUploadCollection('Outsider');
+      const project = await createProject('Member project');
+      const outsiderProject = await createProject('Outsider project');
+      const member = await createUploadCollection('Member', project);
+      const outsider = await createUploadCollection(
+        'Outsider',
+        outsiderProject,
+      );
       await upload(member, [
         {
           path: 'roles.md',
@@ -599,18 +633,10 @@ describeWithDatabase('document uploads', (baseUrl) => {
           ),
         },
       ]);
-      const project = (
-        await api().post('/projects').send({ name: 'Docs' }).expect(201)
-      ).body as ProjectResponse;
-      await api()
-        .put(`/projects/${project.id}/sources`)
-        .send({ sourceIds: [member] })
-        .expect(200);
-
       const search = (
         await api()
           .post('/search')
-          .send({ query: 'What may a reviewer do?', projectId: project.id })
+          .send({ query: 'What may a reviewer do?', projectId: project })
           .expect(200)
       ).body as SearchResponse;
       expect(search.results.length).toBeGreaterThan(0);
@@ -626,7 +652,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
       const response = await bufferEventStream(
         api()
           .post('/chat')
-          .send({ question: 'What may a reviewer do?', projectId: project.id }),
+          .send({ question: 'What may a reviewer do?', projectId: project }),
       );
       const done = parseEventStream(response.body as string).find(
         (event) => event.event === 'done',

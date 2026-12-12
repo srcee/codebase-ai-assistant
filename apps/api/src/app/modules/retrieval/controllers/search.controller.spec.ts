@@ -30,12 +30,12 @@ describe('SearchController', () => {
 
   const validBody = () => ({
     query: faker.lorem.sentence(),
-    sourceIds: [faker.string.uuid()],
+    projectId: faker.string.uuid(),
   });
 
   beforeEach(() => {
     search.mockReset().mockResolvedValue([]);
-    resolveSourceIds.mockReset();
+    resolveSourceIds.mockReset().mockResolvedValue([]);
   });
 
   afterEach(async () => {
@@ -74,6 +74,8 @@ describe('SearchController', () => {
         lexicalRank: 1,
       });
       search.mockResolvedValue([chunk]);
+      const sourceIds = [faker.string.uuid()];
+      resolveSourceIds.mockResolvedValue(sourceIds);
       const body = validBody();
 
       const response = await authorizedAgent(await start(enabled))
@@ -81,13 +83,13 @@ describe('SearchController', () => {
         .send({ ...body, query: `  ${body.query}  ` })
         .expect(200);
 
-      expect(search).toHaveBeenCalledWith(body);
+      expect(search).toHaveBeenCalledWith({ query: body.query, sourceIds });
       expect((response.body as SearchResponse).results).toEqual([
         { ...chunk, vectorRank: 2, lexicalRank: 1 },
       ]);
     });
 
-    it('searches the sources of a project', async () => {
+    it('searches the sources of a project, or the ones named inside it', async () => {
       const projectId = faker.string.uuid();
       const sourceIds = [faker.string.uuid(), faker.string.uuid()];
       resolveSourceIds.mockResolvedValue(sourceIds);
@@ -97,9 +99,16 @@ describe('SearchController', () => {
         .post('/search')
         .send({ query, projectId })
         .expect(200);
-
-      expect(resolveSourceIds).toHaveBeenCalledWith(projectId);
+      expect(resolveSourceIds).toHaveBeenLastCalledWith(projectId, undefined);
       expect(search).toHaveBeenCalledWith({ query, sourceIds });
+
+      await authorizedAgent(app as INestApplication)
+        .post('/search')
+        .send({ query, projectId, sourceIds: [sourceIds[0]] })
+        .expect(200);
+      expect(resolveSourceIds).toHaveBeenLastCalledWith(projectId, [
+        sourceIds[0],
+      ]);
     });
 
     it('reports a missing rank as null', async () => {
@@ -117,31 +126,28 @@ describe('SearchController', () => {
     });
 
     it.each([
-      ['no query', { sourceIds: [faker.string.uuid()] }],
-      ['a blank query', { query: '   ', sourceIds: [faker.string.uuid()] }],
+      ['no query', { projectId: faker.string.uuid() }],
+      ['a blank query', { ...validBody(), query: '   ' }],
       [
         'a query over 2000 characters',
-        { query: 'a'.repeat(2001), sourceIds: [faker.string.uuid()] },
+        { ...validBody(), query: 'a'.repeat(2001) },
       ],
-      ['no scope', { query: 'x' }],
-      [
-        'both sources and a project',
-        { ...validBody(), projectId: faker.string.uuid() },
-      ],
+      ['no project', { query: 'x' }],
+      ['only sources', { query: 'x', sourceIds: [faker.string.uuid()] }],
       ['an invalid project id', { query: 'x', projectId: 'nope' }],
-      ['an empty source list', { query: 'x', sourceIds: [] }],
-      ['an invalid source id', { query: 'x', sourceIds: ['nope'] }],
+      ['an empty source list', { ...validBody(), sourceIds: [] }],
+      ['an invalid source id', { ...validBody(), sourceIds: ['nope'] }],
       [
         'more than 20 sources',
         {
-          query: 'x',
+          ...validBody(),
           sourceIds: Array.from({ length: 21 }, () => faker.string.uuid()),
         },
       ],
       [
         'a repeated source id',
         {
-          query: 'x',
+          ...validBody(),
           sourceIds: Array(2).fill('2f0c2b6e-6c5b-4a43-9d0b-6a3a2c1f9e11'),
         },
       ],

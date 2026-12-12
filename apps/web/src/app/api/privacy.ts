@@ -1,11 +1,11 @@
 import type {
+  ProjectResponse,
   SetPrivacyModeRequest,
-  SourcePrivacyResponse,
 } from '@codebase-ai/contracts';
 import { sendJson } from './http';
 
 export const setPrivacyMode = (
-  sourceId: string,
+  projectId: string,
   request: SetPrivacyModeRequest,
-): Promise<SourcePrivacyResponse> =>
-  sendJson('PUT', `/sources/${sourceId}/privacy-mode`, request);
+): Promise<ProjectResponse> =>
+  sendJson('PUT', `/projects/${projectId}/privacy-mode`, request);

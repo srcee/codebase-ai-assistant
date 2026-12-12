@@ -1,21 +1,31 @@
 import { Factory } from 'fishery';
+import { eq } from 'drizzle-orm';
 import { faker } from '@codebase-ai/shared-testing';
-import { sources } from '../../lib/schema';
+import { projects, sources } from '../../lib/schema';
 import {
   type DatabaseTransientParams,
   requireDatabase,
 } from './database-transient-params';
+import { projectFactory } from './project.factory';
 
 export type SourceRow = typeof sources.$inferSelect;
 
-/** Builds a complete code repository row, so `build()` can feed code that reads stored rows. */
+/** Builds a complete code repository row; `create()` also inserts the parent project unless `projectId` names an existing one. */
 export const sourceFactory = Factory.define<SourceRow, DatabaseTransientParams>(
   ({ sequence, onCreate, transientParams }) => {
     onCreate(async (values) => {
-      const [row] = await requireDatabase(transientParams)
-        .insert(sources)
-        .values(values)
-        .returning();
+      const db = requireDatabase(transientParams);
+      const [parent] = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.id, values.projectId));
+      if (!parent) {
+        await projectFactory.create(
+          { id: values.projectId },
+          { transient: { db } },
+        );
+      }
+      const [row] = await db.insert(sources).values(values).returning();
       return row;
     });
 
@@ -25,10 +35,9 @@ export const sourceFactory = Factory.define<SourceRow, DatabaseTransientParams>(
       id: faker.string.uuid(),
       name,
       kind: 'code_repository',
-      origin: null,
+      projectId: faker.string.uuid(),
+      origin: 'folder',
       canonicalPath: `/synthetic/${name}`,
-      privacyMode: 'local',
-      privacyModeChangedAt: null,
       status: 'registered',
       lastIndexedCommit: null,
       createdAt,

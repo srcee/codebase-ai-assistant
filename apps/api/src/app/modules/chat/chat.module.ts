@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '@codebase-ai/server-database';
 import { GenerationModule } from '../generation/generation.module';
+import { ProjectsModule } from '../projects/projects.module';
 import { RetrievalModule } from '../retrieval/retrieval.module';
 import { ChatController } from './controllers/chat.controller';
 import { ConversationsController } from './controllers/conversations.controller';
@@ -11,7 +12,7 @@ import { ConversationRetentionService } from './services/conversation-retention.
 import { ConversationsService } from './services/conversations.service';
 
 @Module({
-  imports: [DatabaseModule, RetrievalModule, GenerationModule],
+  imports: [DatabaseModule, ProjectsModule, RetrievalModule, GenerationModule],
   controllers: [ChatController, ConversationsController],
   providers: [
     ChatService,

@@ -1,9 +1,9 @@
-import type { PrivacyMode } from './privacy';
-import type { SourceStatus } from './locators';
+import type { SourceOrigin, SourceStatus } from './locators';
 
 export type CodebaseStatus = SourceStatus;
 
 export interface CreateCodebaseRequest {
+  projectId: string;
   /** Absolute path of a directory inside one of the allowed repository roots. */
   path: string;
   /** Defaults to the directory name. */
@@ -12,11 +12,12 @@ export interface CreateCodebaseRequest {
 
 export interface CodebaseResponse {
   id: string;
+  projectId: string;
   name: string;
+  origin: SourceOrigin;
   /** Forward-slash path relative to its allowed root; null if no configured root contains it any more. */
   relativePath: string | null;
   status: CodebaseStatus;
-  privacyMode: PrivacyMode;
   lastIndexedCommit: string | null;
   createdAt: string;
   updatedAt: string;

@@ -1,7 +1,7 @@
 import type {
   CodebaseResponse,
   CodebaseStatus,
-  PrivacyMode,
+  SourceOrigin,
 } from '@codebase-ai/contracts';
 import type { schema } from '@codebase-ai/server-database';
 
@@ -14,10 +14,11 @@ export function toCodebaseResponse(
 ): CodebaseResponse {
   return {
     id: row.id,
+    projectId: row.projectId,
     name: row.name,
+    origin: row.origin as SourceOrigin,
     relativePath,
     status: row.status as CodebaseStatus,
-    privacyMode: row.privacyMode as PrivacyMode,
     lastIndexedCommit: row.lastIndexedCommit,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

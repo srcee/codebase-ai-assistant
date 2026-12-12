@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import type {
   DocumentCollectionResponse,
+  ProjectResponse,
   LatestIndexJobResponse,
 } from '@codebase-ai/contracts';
 import { type AppConfig, loadConfig } from '@codebase-ai/server-config';
@@ -80,9 +81,18 @@ if (!enabled) {
         recursive: true,
       });
       const api = authorizedAgent(app);
+      const project = await api
+        .post('/projects')
+        .send({ name: 'Harbor Shop' })
+        .expect(201);
       const registered = await api
         .post('/document-collections')
-        .send({ name: 'Harbor Shop docs', origin: 'folder', path: folder })
+        .send({
+          projectId: (project.body as ProjectResponse).id,
+          name: 'Harbor Shop docs',
+          origin: 'folder',
+          path: folder,
+        })
         .expect(201);
       collectionId = (registered.body as DocumentCollectionResponse).id;
 
