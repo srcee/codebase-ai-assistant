@@ -18,13 +18,14 @@ export interface IndexJobResponse {
 
 export interface IndexedFileIssue {
   relativePath: string;
-  status: 'skipped' | 'failed';
-  /** A skip reason id or a failure kind; never file contents. */
+  /** `removed`: the file is gone from the folder, and its index was deleted by the latest job. */
+  status: 'skipped' | 'failed' | 'removed';
+  /** A skip reason id, a failure kind, or `removed`; never file contents. */
   reason: string | null;
 }
 
 export interface LatestIndexJobResponse {
   job: IndexJobResponse;
-  /** Skipped and failed files from the latest run, capped. */
+  /** Removed, skipped, and failed files from the latest run, capped. */
   issues: IndexedFileIssue[];
 }

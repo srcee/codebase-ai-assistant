@@ -31,6 +31,7 @@ import {
   documents,
   EMBEDDING_DIMENSIONS,
   indexJobs,
+  indexJobRemovedFiles,
   messageCitations,
   projects,
   sourceFiles,
@@ -108,6 +109,7 @@ describeWithDatabase('database schema', (url) => {
       'chunks',
       'conversations',
       'documents',
+      'index_job_removed_files',
       'index_jobs',
       'message_citations',
       'messages',
@@ -231,6 +233,27 @@ describeWithDatabase('database schema', (url) => {
       ),
     );
     expect(error.code).toBe('23514');
+  });
+
+  it('stores a removed file once per job and deletes it with the job', async () => {
+    const source = await sourceFactory.create({}, create());
+    const job = await indexJobFactory.create(
+      { sourceId: source.id, status: 'succeeded' },
+      create(),
+    );
+    const relativePath = `src/${faker.word.noun()}.ts`;
+    await handle.db
+      .insert(indexJobRemovedFiles)
+      .values({ jobId: job.id, relativePath });
+    const error = await failure(
+      handle.db
+        .insert(indexJobRemovedFiles)
+        .values({ jobId: job.id, relativePath }),
+    );
+    expect(error.code).toBe('23505');
+
+    await handle.db.delete(indexJobs).where(eq(indexJobs.id, job.id));
+    expect(await handle.db.select().from(indexJobRemovedFiles)).toEqual([]);
   });
 
   it('allows only one active index job per source', async () => {

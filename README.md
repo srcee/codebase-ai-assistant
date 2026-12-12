@@ -433,20 +433,41 @@ The `indexing` module runs discovery, chunking, and embedding for a registered c
 
 A project groups sources (code repositories and document collections) so one search can span them, and it is the unit of privacy. Every source belongs to exactly one project. See [decision 0009](docs/decisions/0009-knowledge-sources-and-projects.md) and [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
 
-| Endpoint                         | Body                      | Success                                                                                                           |
-| -------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `POST /projects`                 | `{ name, description? }`  | `201` with the project, always `local` (private)                                                                  |
-| `GET /projects`                  |                           | `200` with a list ordered by name                                                                                 |
-| `GET /projects/:id`              |                           | `200` with the project                                                                                            |
-| `PATCH /projects/:id`            | `{ name?, description? }` | `200`; `description: null` clears it                                                                              |
-| `PUT /projects/:id/privacy-mode` | `{ mode, confirmName? }`  | `200` with the project; `shareable` needs `confirmName` equal to the project name                                 |
-| `POST /projects/:id/sync`        |                           | `202` `{ started, alreadyActive }`: one job per source; a source with an active job is reported, not queued again |
-| `DELETE /projects/:id`           |                           | `204`; its sources, their indexes, and uploaded originals are deleted                                             |
+| Endpoint                         | Body                      | Success                                                                                                                  |
+| -------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `POST /projects`                 | `{ name, description? }`  | `201` with the project, always `local` (private)                                                                         |
+| `GET /projects`                  |                           | `200` with a list ordered by name                                                                                        |
+| `GET /projects/:id`              |                           | `200` with the project                                                                                                   |
+| `PATCH /projects/:id`            | `{ name?, description? }` | `200`; `description: null` clears it                                                                                     |
+| `PUT /projects/:id/privacy-mode` | `{ mode, confirmName? }`  | `200` with the project; `shareable` needs `confirmName` equal to the project name                                        |
+| `POST /projects/:id/index`       |                           | `202` `{ started, alreadyActive }`: one job per linked source; a source with an active job is reported, not queued again |
+| `DELETE /projects/:id`           |                           | `204`; its sources, their indexes, and uploaded originals are deleted                                                    |
 
 - Names are 1 to 100 characters without control characters and need not be unique; descriptions are up to 2000 characters.
-- A source is added to a project when it is registered (`projectId` is required on `POST /codebases` and `POST /document-collections`); it cannot move to another project.
+- A source is added to a project when it is registered (`projectId` is required on `POST /codebases` and `POST /document-collections`), or by linking a folder picked in the folder browser (below); it cannot move to another project.
 - Failure modes: `400` invalid body or malformed `:id`; `404` unknown project; `503` no `DATABASE_URL`.
 - Logs carry project ids and source counts only.
+
+</details>
+
+<details>
+<summary><b>Linked folders and re-index</b></summary>
+
+A linked source is a repository or documentation folder the app re-reads on demand. Folders are picked in the web UI's folder browser ("Add folder" on a project), never typed. See [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
+
+| Endpoint                     | Body or query                 | Success                                                                                                                                      |
+| ---------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /folders/roots`         |                               | `200` `{ roots: [{ id, label }] }`: the allowed repository and document roots, with an opaque id and a label such as `Home`                  |
+| `GET /folders`               | `?root=<id>&path=<relative>`  | `200` `{ root, path, folders: [{ name, containsGit }], truncated }`: child folder names only, at most 500                                    |
+| `POST /projects/:id/sources` | `{ kind, root, path, name? }` | `201` with the codebase or document collection; `kind` is `code_repository` or `document_collection`; `relativePath` is relative to its root |
+| `POST /sources/:id/index`    |                               | `202` with the job; re-reads one source and parses and embeds only changed files; `409` while a job is active                                |
+| `PUT /sources/:id/location`  | `{ root, path }`              | `200`; points a linked source at another folder (`409` while a job is active or when the folder is linked already)                           |
+
+- The browser lists no files and no absolute paths. Hidden folders, folders named like secrets, and symlinks are left out, and a path that leaves its root, climbs with `..`, or names a hidden folder is refused with one fixed message (`400`, "Folder is not available."). Both routes answer only on loopback with the token.
+- `REPO_REQUIRE_GIT_DIR` still applies to code. A folder must sit under the allowed roots of its kind (`ALLOWED_REPO_ROOTS` for code, `ALLOWED_DOCUMENT_ROOTS` for documentation).
+- A re-index deletes the index of a file that is gone and lists it in the job's `issues` with `status: "removed"` and its relative path, so the UI can show it after the run. Paths are kept with the job and never logged.
+- A folder that is missing or unreadable fails the job with a summary that starts with `source-unavailable` and removes nothing. Point the source at the new location with `PUT /sources/:id/location`; the next re-index embeds only files whose content changed.
+- `POST /projects/:id/index` queues one job per linked source of the project; uploaded sources are left out.
 
 </details>
 

@@ -28,6 +28,7 @@ import { PrivacyModule } from './modules/privacy/privacy.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { RetrievalModule } from './modules/retrieval/retrieval.module';
 import { SettingsModule } from './modules/settings/settings.module';
+import { SourcesModule } from './modules/sources/sources.module';
 
 @Global()
 @Module({
@@ -46,6 +47,7 @@ import { SettingsModule } from './modules/settings/settings.module';
     IndexingModule,
     ProjectsModule,
     RetrievalModule,
+    SourcesModule,
     ChatModule,
   ],
   providers: [

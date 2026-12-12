@@ -511,10 +511,10 @@ describeWithDatabase('document sync', (baseUrl) => {
 
       const release = blockEmbeddings();
       const first = (
-        await api().post(`/projects/${projectId}/sync`).expect(202)
+        await api().post(`/projects/${projectId}/index`).expect(202)
       ).body as ProjectSyncResponse;
       const second = (
-        await api().post(`/projects/${projectId}/sync`).expect(202)
+        await api().post(`/projects/${projectId}/index`).expect(202)
       ).body as ProjectSyncResponse;
       release();
       await runner().whenIdle();
@@ -530,7 +530,7 @@ describeWithDatabase('document sync', (baseUrl) => {
     });
 
     it('returns 404 for an unknown project', async () => {
-      await api().post(`/projects/${faker.string.uuid()}/sync`).expect(404);
+      await api().post(`/projects/${faker.string.uuid()}/index`).expect(404);
     });
   });
 

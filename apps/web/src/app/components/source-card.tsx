@@ -17,7 +17,7 @@ import {
   IconGitBranch,
   IconRefresh,
 } from '@tabler/icons-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { deleteResource, errorMessage } from '../api/http';
 import { useIndexJob } from '../hooks/use-index-job';
 import type { SourceRef } from '../types/source-ref';
@@ -43,6 +43,8 @@ interface SourceCardProps {
   relativePath: string | null;
   status: SourceStatus;
   origin: SourceOrigin;
+  /** Changes when a job was started from outside the card, so it reads the latest job again. */
+  refreshSignal?: number;
   onChanged: () => void;
   onDeleted: (id: string) => void;
 }
@@ -53,13 +55,19 @@ export function SourceCard({
   relativePath,
   status,
   origin,
+  refreshSignal,
   onChanged,
   onDeleted,
 }: SourceCardProps) {
   const job = useIndexJob(source, onChanged);
   const [error, setError] = useState<string | null>(null);
-  const action = source.kind === 'codebase' ? 'Index' : 'Sync';
+  const action = 'Re-index';
   const busy = job.active || job.starting;
+  const { refresh } = job;
+
+  useEffect(() => {
+    if (refreshSignal) void refresh();
+  }, [refreshSignal, refresh]);
 
   const remove = async () => {
     try {

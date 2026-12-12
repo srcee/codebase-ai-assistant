@@ -1,5 +1,6 @@
 import type {
   DocumentCollectionResponse,
+  FolderListingResponse,
   LatestIndexJobResponse,
   ProjectResponse,
   UploadDocumentsResponse,
@@ -221,49 +222,175 @@ describe('Projects view', () => {
       expect(within(upload).getByText('uploaded')).toBeTruthy();
     });
 
-    it('registers a repository in the project and shows a server validation error', async () => {
-      const created = codebaseResponseFactory.build({ projectId: project.id });
-      let registered = false;
-      const message = faker.lorem.sentence();
-      const fetchMock = await openProjects(
-        projectRoutes({
-          'GET /codebases': () => json(200, registered ? [created] : []),
-          'POST /codebases': (init) => {
-            const body = JSON.parse(String(init?.body)) as { path: string };
-            if (body.path === 'C:/outside') return json(400, { message });
-            registered = true;
-            return json(201, created);
-          },
-          [`GET /codebases/${created.id}/index-jobs/latest`]: noJob,
-        }),
-      );
-      const form = await screen.findByRole('form', {
-        name: 'Register a repository',
+    describe('adding a folder', () => {
+      const home = { id: 'root-home', label: 'Home' };
+      const listing = (
+        path: string,
+        folders: FolderListingResponse['folders'],
+      ): FolderListingResponse => ({
+        root: home.id,
+        path,
+        folders,
+        truncated: false,
       });
-      const path = within(form).getByLabelText('Repository path');
+      const listings: Record<string, FolderListingResponse> = {
+        '': listing('', [{ name: 'work', containsGit: false }]),
+        work: listing('work', [
+          { name: 'app', containsGit: true },
+          { name: 'notes', containsGit: false },
+        ]),
+        'work/app': listing('work/app', []),
+        'work/notes': listing('work/notes', []),
+      };
+      const folderRoutes = (extra: Routes): Routes =>
+        projectRoutes({
+          'GET /folders/roots': () => json(200, { roots: [home] }),
+          'GET /folders': (_init, url) => {
+            const path =
+              new URL(url, 'http://local').searchParams.get('path') ?? '';
+            return listings[path]
+              ? json(200, listings[path])
+              : json(400, { message: 'Folder is not available.' });
+          },
+          ...extra,
+        });
+      const openPicker = async () => {
+        fireEvent.click(
+          await screen.findByRole('button', {
+            name: `Add folder to ${project.name}`,
+          }),
+        );
+        return screen.findByRole('dialog');
+      };
+      const open = async (dialog: HTMLElement, name: string) =>
+        fireEvent.click(
+          await within(dialog).findByRole('button', { name: `Open ${name}` }),
+        );
+      const kindChecked = (dialog: HTMLElement, name: string) =>
+        (within(dialog).getByRole('radio', { name }) as HTMLInputElement)
+          .checked;
 
-      fireEvent.change(path, { target: { value: 'C:/outside' } });
-      fireEvent.click(within(form).getByRole('button'));
-      expect((await within(form).findByRole('alert')).textContent).toBe(
-        message,
-      );
+      it('browses to a folder, asks for the kind, and links it without typing a path', async () => {
+        const created = codebaseResponseFactory.build({
+          projectId: project.id,
+        });
+        const fetchMock = await openProjects(
+          folderRoutes({
+            [`POST /projects/${project.id}/sources`]: () => json(201, created),
+          }),
+        );
+        const dialog = await openPicker();
+        expect(within(dialog).queryByLabelText(/path/i)).toBeNull();
 
-      fireEvent.change(path, { target: { value: ' C:/repos/app ' } });
-      fireEvent.change(
-        within(form).getByLabelText('Repository name (optional)'),
-        { target: { value: created.name } },
-      );
-      fireEvent.click(within(form).getByRole('button'));
+        await open(dialog, 'work');
+        await open(dialog, 'app');
+        expect(
+          await within(dialog).findByText('No folders here.'),
+        ).toBeTruthy();
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Use this folder' }),
+        );
 
-      expect(await card(created.name)).toBeTruthy();
-      expect(within(form).queryByRole('alert')).toBeNull();
-      expect(bodies(fetchMock, 'POST')).toEqual([
-        { projectId: project.id, path: 'C:/outside' },
-        { projectId: project.id, path: 'C:/repos/app', name: created.name },
-      ]);
+        expect(kindChecked(dialog, 'Code')).toBe(true);
+        fireEvent.change(within(dialog).getByLabelText('Name (optional)'), {
+          target: { value: ' My app ' },
+        });
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Add folder' }),
+        );
+
+        await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+        expect(bodies(fetchMock, 'POST')).toEqual([
+          {
+            kind: 'code_repository',
+            root: home.id,
+            path: 'work/app',
+            name: 'My app',
+          },
+        ]);
+      });
+
+      it('offers documentation for a folder without .git', async () => {
+        const fetchMock = await openProjects(
+          folderRoutes({
+            [`POST /projects/${project.id}/sources`]: () =>
+              json(
+                201,
+                documentCollectionResponseFactory.build({
+                  projectId: project.id,
+                }),
+              ),
+          }),
+        );
+        const dialog = await openPicker();
+
+        await open(dialog, 'work');
+        await open(dialog, 'notes');
+        await within(dialog).findByText('No folders here.');
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Use this folder' }),
+        );
+
+        expect(kindChecked(dialog, 'Documentation')).toBe(true);
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Add folder' }),
+        );
+
+        await vi.waitFor(() =>
+          expect(calls(fetchMock, 'POST')).toHaveLength(1),
+        );
+        expect(bodies(fetchMock, 'POST')).toEqual([
+          { kind: 'document_collection', root: home.id, path: 'work/notes' },
+        ]);
+      });
+
+      it('goes back up through the breadcrumb and shows a server error on the last step', async () => {
+        const message = faker.lorem.sentence();
+        await openProjects(
+          folderRoutes({
+            [`POST /projects/${project.id}/sources`]: () =>
+              json(409, { message }),
+          }),
+        );
+        const dialog = await openPicker();
+
+        await open(dialog, 'work');
+        await within(dialog).findByRole('button', { name: 'Open app' });
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: home.label }),
+        );
+        await within(dialog).findByRole('button', { name: 'Open work' });
+
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Use this folder' }),
+        );
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: 'Add folder' }),
+        );
+
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(
+          message,
+        );
+        expect(screen.getByRole('dialog')).toBeTruthy();
+      });
+
+      it('shows a refusal from the folder browser', async () => {
+        const message = 'Folder is not available.';
+        await openProjects(
+          projectRoutes({
+            'GET /folders/roots': () => json(200, { roots: [home] }),
+            'GET /folders': () => json(400, { message }),
+          }),
+        );
+        const dialog = await openPicker();
+
+        expect((await within(dialog).findByRole('alert')).textContent).toBe(
+          message,
+        );
+      });
     });
 
-    it('adds folder and upload collections to the project', async () => {
+    it('adds an upload collection to the project', async () => {
       const fetchMock = await openProjects(
         projectRoutes({
           'POST /document-collections': (init) =>
@@ -274,33 +401,65 @@ describe('Projects view', () => {
         }),
       );
       const form = await screen.findByRole('form', {
-        name: 'Add a document collection',
+        name: 'Add an upload collection',
       });
-      const name = within(form).getByLabelText('Collection name');
 
-      fireEvent.change(name, { target: { value: 'Specs' } });
-      fireEvent.change(within(form).getByLabelText('Folder path'), {
-        target: { value: 'C:/docs/specs' },
+      fireEvent.change(within(form).getByLabelText('Collection name'), {
+        target: { value: ' Uploads ' },
       });
       fireEvent.click(within(form).getByRole('button'));
-      await vi.waitFor(() => expect((name as HTMLInputElement).value).toBe(''));
-
-      fireEvent.change(name, { target: { value: 'Uploads' } });
-      fireEvent.change(within(form).getByLabelText('Documents come from'), {
-        target: { value: 'upload' },
-      });
-      expect(within(form).queryByLabelText('Folder path')).toBeNull();
-      fireEvent.click(within(form).getByRole('button'));
-      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(2));
+      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(1));
 
       expect(bodies(fetchMock, 'POST')).toEqual([
-        {
-          projectId: project.id,
-          name: 'Specs',
-          origin: 'folder',
-          path: 'C:/docs/specs',
-        },
         { projectId: project.id, name: 'Uploads', origin: 'upload' },
+      ]);
+    });
+
+    it('re-indexes the linked sources of a project and shows removed files', async () => {
+      const codebase = codebaseResponseFactory.build({
+        projectId: project.id,
+        origin: 'folder',
+      });
+      const job = indexJobResponseFactory.build({ sourceId: codebase.id });
+      let reindexed = false;
+      const fetchMock = await openProjects(
+        projectRoutes({
+          'GET /codebases': () => json(200, [codebase]),
+          [`GET /codebases/${codebase.id}/index-jobs/latest`]: () =>
+            reindexed
+              ? json(200, {
+                  job,
+                  issues: [
+                    {
+                      relativePath: 'src/old-name.ts',
+                      status: 'removed',
+                      reason: 'removed',
+                    },
+                  ],
+                })
+              : noJob(),
+          [`POST /projects/${project.id}/index`]: () => {
+            reindexed = true;
+            return json(202, { started: [job], alreadyActive: [] });
+          },
+        }),
+      );
+      const repository = await card(codebase.name);
+      await within(repository).findByText('Not indexed yet.');
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: `Re-index project ${project.name}`,
+        }),
+      );
+
+      const removed = await within(repository).findByRole('list', {
+        name: 'Removed files',
+      });
+      expect(removed.textContent).toBe('src/old-name.ts');
+      expect(within(repository).getByText('1 removed files')).toBeTruthy();
+      expect(calls(fetchMock, 'POST').map(({ url }) => url)).toEqual([
+        `/api/projects/${project.id}/index`,
       ]);
     });
 
@@ -321,7 +480,7 @@ describe('Projects view', () => {
       const fetchMock = await openProjects(
         projectRoutes({
           'GET /codebases': () => json(200, [codebase]),
-          [`POST /codebases/${codebase.id}/index`]: () => {
+          [`POST /sources/${codebase.id}/index`]: () => {
             started = true;
             return json(202, running);
           },
@@ -334,14 +493,14 @@ describe('Projects view', () => {
 
       fireEvent.click(
         within(repository).getByRole('button', {
-          name: `Index ${codebase.name}`,
+          name: `Re-index ${codebase.name}`,
         }),
       );
       expect(await within(repository).findByText(/Job running/)).toBeTruthy();
       expect(
         (
           within(repository).getByRole('button', {
-            name: `Index ${codebase.name}`,
+            name: `Re-index ${codebase.name}`,
           }) as HTMLButtonElement
         ).disabled,
       ).toBe(true);
@@ -381,7 +540,7 @@ describe('Projects view', () => {
             job: failed,
             issues: [issue],
           }),
-          [`POST /codebases/${codebase.id}/index`]: () =>
+          [`POST /sources/${codebase.id}/index`]: () =>
             json(409, { message: 'A job is already active.' }),
         }),
       );
@@ -406,7 +565,7 @@ describe('Projects view', () => {
       expect(calls(fetchMock, 'POST')).toHaveLength(1);
     });
 
-    it('syncs a collection with "Pull latest"', async () => {
+    it('re-indexes a collection', async () => {
       const collection = documentCollectionResponseFactory.build({
         projectId: project.id,
         origin: 'folder',
@@ -418,7 +577,7 @@ describe('Projects view', () => {
             noJob,
           [`GET /document-collections/${collection.id}/changes`]: () =>
             json(200, { new: 0, changed: 0, removed: 0 }),
-          [`POST /document-collections/${collection.id}/sync`]: () =>
+          [`POST /sources/${collection.id}/index`]: () =>
             json(
               202,
               indexJobResponseFactory.build({ sourceId: collection.id }),
@@ -429,12 +588,14 @@ describe('Projects view', () => {
       expect(within(folder).queryByText(/changes? available/)).toBeNull();
 
       fireEvent.click(
-        within(folder).getByRole('button', { name: `Sync ${collection.name}` }),
+        within(folder).getByRole('button', {
+          name: `Re-index ${collection.name}`,
+        }),
       );
 
       expect(await within(folder).findByText(/Job succeeded/)).toBeTruthy();
       expect(calls(fetchMock, 'POST').map(({ url }) => url)).toEqual([
-        `/api/document-collections/${collection.id}/sync`,
+        `/api/sources/${collection.id}/index`,
       ]);
     });
 

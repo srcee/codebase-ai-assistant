@@ -15,7 +15,7 @@ describe('ProjectSyncService', () => {
   ) =>
     new ProjectSyncService(
       {
-        resolveSourceIds: async () => sourceIds,
+        resolveLinkedSourceIds: async () => sourceIds,
       } as unknown as ProjectScopeService,
       { trySync } as unknown as IndexJobRunnerService,
     );

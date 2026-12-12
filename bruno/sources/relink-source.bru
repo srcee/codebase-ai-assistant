@@ -1,0 +1,22 @@
+meta {
+  name: Relink source
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{baseUrl}}/sources/{{sourceId}}/location
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "root": "{{rootId}}",
+    "path": "{{folderPath}}"
+  }
+}
+
+assert {
+  res.status: eq 200
+}

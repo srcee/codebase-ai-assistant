@@ -1,0 +1,15 @@
+meta {
+  name: Re-index project
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/projects/{{projectId}}/index
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 202
+}

@@ -5,6 +5,6 @@ export const sourcePath = (source: SourceRef): string =>
     ? `/codebases/${source.id}`
     : `/document-collections/${source.id}`;
 
-/** Codebases are indexed, collections are synced ("Pull latest"). */
+/** One route re-reads any source: only changed files are parsed and embedded. */
 export const startJobPath = (source: SourceRef): string =>
-  `${sourcePath(source)}/${source.kind === 'codebase' ? 'index' : 'sync'}`;
+  `/sources/${source.id}/index`;

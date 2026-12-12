@@ -1,0 +1,19 @@
+meta {
+  name: List folders
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/folders?root={{rootId}}&path=
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+docs {
+  Lists child folder names below the root. Set "path" to a forward-slash path below the root to go deeper.
+}

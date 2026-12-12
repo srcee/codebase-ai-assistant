@@ -77,9 +77,13 @@ export class IndexJobRunnerService implements BeforeApplicationShutdown {
   ) {}
 
   /** Creates the job and returns at once; progress is read from the job row. 409 while a job is active. */
-  async start(sourceId: string, kind: SourceKind): Promise<IndexJobResponse> {
+  async start(sourceId: string, kind?: SourceKind): Promise<IndexJobResponse> {
     const created = await this.jobs.create(sourceId, kind);
-    if (!created) throw new ConflictException(JOB_ALREADY_ACTIVE[kind]);
+    if (!created) {
+      throw new ConflictException(
+        kind ? JOB_ALREADY_ACTIVE[kind] : 'An index job is already active.',
+      );
+    }
     return this.launch(created);
   }
 
@@ -171,9 +175,10 @@ export class IndexJobRunnerService implements BeforeApplicationShutdown {
         },
       );
       const removed = await this.files.removeStale(source.id, seenPaths);
+      await this.jobs.recordRemovedFiles(jobId, removed.removedPaths);
       await this.jobs.finish(jobId, source.id, { status: 'succeeded' });
       this.logger.log(
-        `Index job ${jobId} succeeded: ${formatCounters(totals)} removed=${removed} durationMs=${Date.now() - started}`,
+        `Index job ${jobId} succeeded: ${formatCounters(totals)} removed=${removed.deleted} durationMs=${Date.now() - started}`,
       );
     } catch (error) {
       if (!(await this.jobs.sourceExists(source.id))) {

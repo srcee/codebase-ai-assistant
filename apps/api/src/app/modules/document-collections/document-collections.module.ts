@@ -22,5 +22,6 @@ import { UploadReceiverService } from './services/upload-receiver.service';
     DocumentUploadsService,
     UploadReceiverService,
   ],
+  exports: [DocumentCollectionsService],
 })
 export class DocumentCollectionsModule {}
