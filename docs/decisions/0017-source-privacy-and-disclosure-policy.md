@@ -1,6 +1,6 @@
 # 0017: Source privacy and disclosure policy
 
-Status: accepted
+Status: accepted. Decision 0019 (proposed) moves the privacy mode from sources to projects.
 
 ## Context
 
