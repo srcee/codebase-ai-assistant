@@ -180,6 +180,8 @@ Repository source code, chunks, embeddings, prompts containing repository conten
 
 Each source has a privacy mode (decision 0017). `local` is the default: its content never leaves the machine. `shareable` content may be disclosed to an external destination only through `DisclosurePolicyService`, and only when `EXTERNAL_DISCLOSURE_ENABLED=true` (default `false`). A source becomes `shareable` only through `PUT /sources/:id/privacy-mode` with the source name typed back. The only external destination is a coding agent calling the MCP server (decision 0018), which reads `shareable` sources through `GET /retrieve/scopes` and `POST /retrieve`. Embeddings and the API's own egress stay local-only for every source.
 
+Stage 21 (decision 0019, proposed) makes the project the privacy boundary: every source belongs to one project, the project is private or public, and its sources inherit the mode.
+
 - No hosted LLM or embedding providers in V1; no automatic remote fallback.
 - Configure the local inference endpoint explicitly and reject remote endpoints by default. If the local model is unavailable, return a clear error.
 - Centralize provider policy in a privacy module so later provider support cannot bypass checks.
@@ -253,11 +255,11 @@ Build a small, versioned evaluation set of roughly 20–50 realistic questions o
 
 ## 16. Future Roadmap (Not V1)
 
-- Per-repository public/private classification and explicitly approved hosted inference for public-only contexts.
+- Per-repository public/private classification and explicitly approved hosted inference for public-only contexts. Stage 21 moves privacy to projects; its Next stages plan the session privacy rule, a per-session model choice, and hosted models (`docs/stage-21.md`).
 - A central egress gateway that checks all prompts, history, retrieved chunks, summaries, and tool outputs before any remote request.
 - Git provider integration, repository cloning, web documentation search, and code-host links.
 - Remote document connectors (Figma API, Confluence, Notion, Jira), each behind its own egress decision.
-- Incremental filesystem watchers and a separate worker/queue when justified.
+- Incremental filesystem watchers and a separate worker/queue when justified. Stage 21 adds re-index on demand for linked folders; watching comes later.
 - Code graph/call graph retrieval and more language parsers.
 - Agent integrations only after a separate security design; any execution or write capability requires explicit permissions, sandboxing, and auditability.
 

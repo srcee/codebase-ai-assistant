@@ -267,6 +267,8 @@ The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be
 - [x] Web UI with light and dark themes
 - [x] One-command Docker start
 - [x] Source privacy modes and an MCP retrieval server for coding agents
+- [ ] Projects as the privacy boundary, folders picked without typing paths, uploads for code and docs ([Stage 21](docs/stage-21.md))
+- [ ] Session privacy rule and a per-session choice of local or hosted models
 - [ ] More document formats (PDF, Office, images)
 - [ ] Security hardening and first release
 

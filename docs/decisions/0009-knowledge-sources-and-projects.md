@@ -1,6 +1,6 @@
 # 0009: Knowledge sources and projects
 
-Status: accepted (Stage 8)
+Status: accepted (Stage 8). Decision 0019 (proposed) gives every source exactly one project.
 
 ## Context
 
