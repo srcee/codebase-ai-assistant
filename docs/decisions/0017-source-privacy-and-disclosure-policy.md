@@ -1,6 +1,6 @@
 # 0017: Source privacy and disclosure policy
 
-Status: accepted. Decision 0019 (proposed) moves the privacy mode from sources to projects.
+Status: accepted. Decision 0019 moves the privacy mode from sources to projects; the master switch, central policy, typed confirmation, and local embeddings stay.
 
 ## Context
 

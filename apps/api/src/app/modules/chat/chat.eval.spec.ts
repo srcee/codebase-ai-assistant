@@ -4,6 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import type {
   ChatDoneEvent,
   CodebaseResponse,
+  ProjectResponse,
   LatestIndexJobResponse,
 } from '@codebase-ai/contracts';
 import { type AppConfig, loadConfig } from '@codebase-ai/server-config';
@@ -56,6 +57,7 @@ if (!enabled) {
     let box: Sandbox;
     let config: AppConfig;
     let codebaseId: string;
+    let projectId: string;
 
     const label = process.env['EVAL_LABEL'] ?? 'baseline';
 
@@ -76,9 +78,13 @@ if (!enabled) {
       const repositoryPath = makeGitRepository(box.root, 'harbor-shop');
       cpSync(join(evalRoot(), 'corpus'), repositoryPath, { recursive: true });
       const api = authorizedAgent(app);
+      projectId = (
+        (await api.post('/projects').send({ name: 'Harbor Shop' }).expect(201))
+          .body as ProjectResponse
+      ).id;
       const registered = await api
         .post('/codebases')
-        .send({ path: repositoryPath })
+        .send({ projectId, path: repositoryPath })
         .expect(201);
       codebaseId = (registered.body as CodebaseResponse).id;
       await api.post(`/codebases/${codebaseId}/index`).expect(202);
@@ -111,7 +117,7 @@ if (!enabled) {
         const response = await bufferEventStream(
           authorizedAgent(app)
             .post('/chat')
-            .send({ question: question.question, sourceIds: [codebaseId] }),
+            .send({ question: question.question, projectId }),
         );
         expect(response.status).toBe(200);
         const done = parseEventStream(response.body as string).find(
@@ -131,7 +137,7 @@ if (!enabled) {
         const first = await bufferEventStream(
           authorizedAgent(app)
             .post('/chat')
-            .send({ question: followUp.first, sourceIds: [codebaseId] }),
+            .send({ question: followUp.first, projectId }),
         );
         const meta = parseEventStream(first.body as string).find(
           (event) => event.event === 'meta',
@@ -141,13 +147,11 @@ if (!enabled) {
         }
         const started = performance.now();
         const response = await bufferEventStream(
-          authorizedAgent(app)
-            .post('/chat')
-            .send({
-              question: followUp.question,
-              sourceIds: [codebaseId],
-              conversationId: meta.data.conversationId,
-            }),
+          authorizedAgent(app).post('/chat').send({
+            question: followUp.question,
+            projectId,
+            conversationId: meta.data.conversationId,
+          }),
         );
         expect(response.status).toBe(200);
         const done = parseEventStream(response.body as string).find(

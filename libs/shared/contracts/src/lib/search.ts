@@ -1,10 +1,10 @@
 import type { ContentKind, Locator, SourceKind } from './locators';
 
-/** Send exactly one of `sourceIds` or `projectId`. */
+/** `sourceIds` narrows the search to sources inside the project. */
 export interface SearchRequest {
   query: string;
+  projectId: string;
   sourceIds?: string[];
-  projectId?: string;
 }
 
 export type SearchSource = 'vector' | 'lexical';

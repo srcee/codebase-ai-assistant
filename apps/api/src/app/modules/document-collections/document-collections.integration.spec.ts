@@ -14,7 +14,6 @@ import {
   indexJobFactory,
   prepareDedicatedDatabase,
   projectFactory,
-  projectSourceFactory,
   sourceFileFactory,
 } from '@codebase-ai/server-database/testing';
 import {
@@ -27,7 +26,7 @@ import { assertNotLeaked, faker } from '@codebase-ai/shared-testing';
 import { authorizedAgent } from '../../../testing/authorized-agent';
 import { createTestApp } from '../../../testing/create-test-app';
 
-const { chunks, indexJobs, projectSources, sourceFiles, sources } = schema;
+const { chunks, indexJobs, sourceFiles } = schema;
 
 describeWithDatabase('document collections API', (baseUrl) => {
   let app: INestApplication;
@@ -35,13 +34,20 @@ describeWithDatabase('document collections API', (baseUrl) => {
   let box: Sandbox;
   let documentsRoot: string;
   let repositoriesRoot: string;
+  let projectId: string;
 
   // A distinct token so "not echoed" assertions cannot match unrelated text.
   const secretName = `secret-${faker.string.alphanumeric(10)}`;
 
   const api = () => authorizedAgent(app);
   const register = (body: object) =>
-    api().post('/document-collections').send(body);
+    api()
+      .post('/document-collections')
+      .send({ projectId, ...body });
+  const registerCodebase = (body: object) =>
+    api()
+      .post('/codebases')
+      .send({ projectId, ...body });
   const registerFolder = async (
     folder: string,
     name = folder,
@@ -77,10 +83,13 @@ describeWithDatabase('document collections API', (baseUrl) => {
     });
   }, DATABASE_SETUP_TIMEOUT_MS);
 
+  beforeEach(async () => {
+    projectId = (await projectFactory.create({}, dbOptions())).id;
+  });
+
   afterEach(async () => {
     jest.restoreAllMocks();
     await handle.db.delete(schema.projects);
-    await handle.db.delete(sources);
   });
 
   afterAll(async () => {
@@ -98,11 +107,11 @@ describeWithDatabase('document collections API', (baseUrl) => {
       }).expect(201);
       expect(response.body).toEqual({
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        projectId,
         name: 'Product specs',
         origin: 'folder',
         relativePath: 'nested/deep',
         status: 'registered',
-        privacyMode: 'local',
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -126,10 +135,9 @@ describeWithDatabase('document collections API', (baseUrl) => {
     it('lists only document collections, ordered by name', async () => {
       await registerFolder('specs', 'Specs');
       await registerFolder('guides', 'Guides');
-      await api()
-        .post('/codebases')
-        .send({ path: join(repositoriesRoot, 'service') })
-        .expect(201);
+      await registerCodebase({
+        path: join(repositoriesRoot, 'service'),
+      }).expect(201);
 
       const response = await api().get('/document-collections').expect(200);
       expect(
@@ -149,7 +157,7 @@ describeWithDatabase('document collections API', (baseUrl) => {
       const codebase = (
         await api()
           .post('/codebases')
-          .send({ path: join(repositoriesRoot, 'service') })
+          .send({ projectId, path: join(repositoriesRoot, 'service') })
           .expect(201)
       ).body as CodebaseResponse;
       await api().get(`/document-collections/${codebase.id}`).expect(404);
@@ -157,7 +165,7 @@ describeWithDatabase('document collections API', (baseUrl) => {
       await api().get(`/codebases/${created.id}`).expect(404);
     });
 
-    it('deletes a collection with its files, chunks, jobs, and project links', async () => {
+    it('deletes a collection with its files, chunks, and jobs', async () => {
       const created = await registerFolder('specs');
       const file = await sourceFileFactory.create(
         { sourceId: created.id },
@@ -171,15 +179,10 @@ describeWithDatabase('document collections API', (baseUrl) => {
         { sourceId: created.id, status: 'succeeded' },
         dbOptions(),
       );
-      const project = await projectFactory.create({}, dbOptions());
-      await projectSourceFactory.create(
-        { projectId: project.id, sourceId: created.id },
-        dbOptions(),
-      );
 
       await api().delete(`/document-collections/${created.id}`).expect(204);
 
-      for (const table of [sourceFiles, chunks, indexJobs, projectSources]) {
+      for (const table of [sourceFiles, chunks, indexJobs]) {
         expect(
           await handle.db
             .select()
@@ -255,6 +258,16 @@ describeWithDatabase('document collections API', (baseUrl) => {
       await register(body()).expect(400);
     });
 
+    it('rejects a collection for an unknown project and keeps nothing', async () => {
+      const body = { name: 'specs', origin: 'upload' };
+      await api()
+        .post('/document-collections')
+        .send({ ...body, projectId: faker.string.uuid() })
+        .expect(404);
+      await api().post('/document-collections').send(body).expect(400);
+      await api().get('/document-collections').expect(200).expect([]);
+    });
+
     it('rejects a folder outside the document roots without echoing it', async () => {
       const response = await register({
         name: 'secret',
@@ -281,10 +294,9 @@ describeWithDatabase('document collections API', (baseUrl) => {
         path: join(documentsRoot, 'specs'),
       }).expect(409);
 
-      await api()
-        .post('/codebases')
-        .send({ path: join(documentsRoot, 'guides') })
-        .expect(201);
+      await registerCodebase({ path: join(documentsRoot, 'guides') }).expect(
+        201,
+      );
       await register({
         name: 'guides',
         origin: 'folder',

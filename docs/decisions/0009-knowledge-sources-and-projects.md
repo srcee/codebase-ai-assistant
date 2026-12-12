@@ -1,6 +1,6 @@
 # 0009: Knowledge sources and projects
 
-Status: accepted (Stage 8). Decision 0019 (proposed) gives every source exactly one project.
+Status: accepted (Stage 8). Decision 0019 replaces the many-to-many project membership: every source belongs to exactly one project.
 
 ## Context
 
@@ -11,7 +11,7 @@ The current schema assumes code: `repositories` has `canonical_path` and `last_i
 ## Decision
 
 - **A source is anything that is indexed.** `repositories` becomes `sources` with `kind` (`code_repository` or `document_collection`, CHECK constraint). Code repositories keep their path policy and ingestion unchanged. Document collections get `origin` (`folder` or `upload`, see decision 0010).
-- **Projects group sources.** `projects` (id, name, description, timestamps) and `project_sources` (project id, source id, unique pair) let one question span a code repository and its documentation. A source can belong to several projects. Deleting a project never deletes its sources.
+- **Projects group sources.** `projects` (id, name, description, privacy mode, timestamps) and `sources.project_id` (required, cascade delete) let one question span a code repository and its documentation. Every source belongs to exactly one project (decision 0019). Deleting a project deletes its sources and their indexes.
 - **One chunk table.** `code_chunks` becomes `chunks` and `repository_files` becomes `source_files`. `start_line` and `end_line` become nullable, `symbol_name` becomes `title`, and every chunk gets `content_kind` (`code`, `prose`, `table_rows`, `schema_entity`, `image_description`) and a `locator`.
 - **Locator.** A `jsonb` column with a `kind` discriminator, validated with zod in the app and checked in SQL on `locator->>'kind'`:
   - `lines`: `startLine`, `endLine` (code, plain text).

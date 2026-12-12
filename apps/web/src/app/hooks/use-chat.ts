@@ -7,7 +7,6 @@ import type {
 import { useCallback, useRef, useState } from 'react';
 import { streamChat } from '../api/chat-stream';
 import { errorMessage, getJson } from '../api/http';
-import type { ChatScope } from '../types/chat-scope';
 
 export interface ChatItem {
   id: string;
@@ -47,7 +46,7 @@ export function useChat(onAnswered: () => void) {
     );
 
   const send = useCallback(
-    async (question: string, scope: ChatScope) => {
+    async (question: string, projectId: string) => {
       const controller = new AbortController();
       abort.current = controller;
       const answerId = localId();
@@ -79,9 +78,7 @@ export function useChat(onAnswered: () => void) {
         await streamChat(
           {
             question,
-            ...(scope.kind === 'project'
-              ? { projectId: scope.id }
-              : { sourceIds: [scope.id] }),
+            projectId,
             ...(conversationId ? { conversationId } : {}),
           },
           controller.signal,

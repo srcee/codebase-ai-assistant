@@ -1,5 +1,8 @@
 export type SourceKind = 'code_repository' | 'document_collection';
 
+/** `folder` is read from a linked folder on disk; `upload` lives in the content store. */
+export type SourceOrigin = 'folder' | 'upload';
+
 /** Mirrors the latest index job of the source. */
 export type SourceStatus = 'registered' | 'indexing' | 'ready' | 'failed';
 

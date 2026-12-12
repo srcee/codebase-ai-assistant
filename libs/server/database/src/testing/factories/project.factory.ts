@@ -25,6 +25,8 @@ export const projectFactory = Factory.define<
     id: faker.string.uuid(),
     name: `${faker.word.noun()}-${sequence}`,
     description: faker.lorem.sentence(),
+    privacyMode: 'local',
+    privacyModeChangedAt: null,
     createdAt,
     updatedAt: faker.date.between({ from: createdAt, to: new Date() }),
   };

@@ -6,13 +6,6 @@ export type DisclosureDestination = 'external_client';
 
 export interface SetPrivacyModeRequest {
   mode: PrivacyMode;
-  /** Must equal the source name when changing to `shareable`. */
+  /** Must equal the project name when changing to `shareable`. */
   confirmName?: string;
-}
-
-export interface SourcePrivacyResponse {
-  id: string;
-  privacyMode: PrivacyMode;
-  /** Null until the mode is changed for the first time. */
-  privacyModeChangedAt: string | null;
 }

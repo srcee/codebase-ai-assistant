@@ -1,11 +1,11 @@
 import type { ContentKind, Locator } from './locators';
 import type { Page } from './pagination';
 
-/** Send exactly one of `sourceIds` or `projectId`; the model comes from server config only. */
+/** `sourceIds` narrows the search to sources inside the project; the model comes from server config only. */
 export interface ChatRequest {
   question: string;
+  projectId: string;
   sourceIds?: string[];
-  projectId?: string;
   conversationId?: string;
 }
 

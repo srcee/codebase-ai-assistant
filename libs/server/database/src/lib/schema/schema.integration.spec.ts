@@ -12,7 +12,6 @@ import {
   messageCitationFactory,
   messageFactory,
   projectFactory,
-  projectSourceFactory,
   resetSchema,
   type SourceFileInsert,
   sourceFactory,
@@ -33,7 +32,6 @@ import {
   EMBEDDING_DIMENSIONS,
   indexJobs,
   messageCitations,
-  projectSources,
   projects,
   sourceFiles,
   sources,
@@ -57,8 +55,7 @@ type CountedTable =
   | typeof sourceFiles
   | typeof chunks
   | typeof documents
-  | typeof indexJobs
-  | typeof projectSources;
+  | typeof indexJobs;
 
 describeWithDatabase('database schema', (url) => {
   let handle: DatabaseHandle;
@@ -95,7 +92,6 @@ describeWithDatabase('database schema', (url) => {
   afterEach(async () => {
     await handle.db.delete(conversations);
     await handle.db.delete(projects);
-    await handle.db.delete(sources);
   });
 
   afterAll(async () => {
@@ -115,7 +111,6 @@ describeWithDatabase('database schema', (url) => {
       'index_jobs',
       'message_citations',
       'messages',
-      'project_sources',
       'projects',
       'source_files',
       'sources',
@@ -351,10 +346,6 @@ describeWithDatabase('database schema', (url) => {
     ['an unknown kind', { kind: 'wiki' }],
     ['an unknown origin', { origin: 'remote' }],
     [
-      'a document collection without an origin',
-      { kind: 'document_collection', origin: null },
-    ],
-    [
       'an upload collection with a path',
       { kind: 'document_collection', origin: 'upload' },
     ],
@@ -363,30 +354,67 @@ describeWithDatabase('database schema', (url) => {
       { kind: 'document_collection', origin: 'folder', canonicalPath: null },
     ],
     ['a code repository without a path', { canonicalPath: null }],
-    ['an unknown privacy mode', { privacyMode: 'public' }],
   ])('rejects a source with %s', async (_label, values) => {
     const error = await failure(sourceFactory.create(values, create()));
     expect(error.code).toBe('23514');
   });
 
-  it('defaults new sources to local without a change time', async () => {
+  it('rejects a source without a project', async () => {
+    const error = await failure(
+      handle.db.insert(sources).values({
+        name: faker.word.noun(),
+        canonicalPath: faker.system.directoryPath(),
+      } as typeof sources.$inferInsert),
+    );
+    expect(error.code).toBe('23502');
+  });
+
+  it('rejects a source whose project does not exist', async () => {
+    const error = await failure(
+      handle.db.insert(sources).values({
+        projectId: faker.string.uuid(),
+        name: faker.word.noun(),
+        canonicalPath: faker.system.directoryPath(),
+      }),
+    );
+    expect(error.code).toBe('23503');
+  });
+
+  it('defaults a new source to a folder', async () => {
+    const project = await projectFactory.create({}, create());
     const [row] = await handle.db
       .insert(sources)
       .values({
+        projectId: project.id,
         name: faker.word.noun(),
         canonicalPath: faker.system.directoryPath(),
       })
+      .returning();
+    expect(row.origin).toBe('folder');
+  });
+
+  it('defaults new projects to private without a change time', async () => {
+    const [row] = await handle.db
+      .insert(projects)
+      .values({ name: faker.word.noun() })
       .returning();
     expect(row.privacyMode).toBe('local');
     expect(row.privacyModeChangedAt).toBeNull();
   });
 
-  it('accepts the shareable privacy mode', async () => {
-    const source = await sourceFactory.create(
+  it('accepts the shareable privacy mode on a project', async () => {
+    const project = await projectFactory.create(
       { privacyMode: 'shareable' },
       create(),
     );
-    expect(source.privacyMode).toBe('shareable');
+    expect(project.privacyMode).toBe('shareable');
+  });
+
+  it('rejects an unknown project privacy mode', async () => {
+    const error = await failure(
+      projectFactory.create({ privacyMode: 'public' }, create()),
+    );
+    expect(error.code).toBe('23514');
   });
 
   it('accepts upload collections without a path', async () => {
@@ -461,42 +489,21 @@ describeWithDatabase('database schema', (url) => {
     expect(source.kind).toBe('document_collection');
   });
 
-  it('rejects the same source twice in one project', async () => {
-    const project = await projectFactory.create({}, create());
-    const source = await sourceFactory.create({}, create());
-    const link = { projectId: project.id, sourceId: source.id };
-    await projectSourceFactory.create(link, create());
-    const error = await failure(projectSourceFactory.create(link, create()));
-    expect(error.code).toBe('23505');
+  it('deletes the sources and chunks of a deleted project', async () => {
+    const { source } = await seed();
+    await handle.db.delete(projects).where(eq(projects.id, source.projectId));
+    expect(await count(sources)).toBe(0);
+    expect(await count(chunks)).toBe(0);
   });
 
-  it('keeps sources and chunks when a project is deleted', async () => {
+  it('keeps the project when a source is deleted', async () => {
     const { source } = await seed();
-    const project = await projectFactory.create({}, create());
-    await projectSourceFactory.create(
-      { projectId: project.id, sourceId: source.id },
-      create(),
-    );
-    await handle.db.delete(projects).where(eq(projects.id, project.id));
-    expect(await count(projectSources)).toBe(0);
-    expect(await count(sources)).toBe(1);
-    expect(await count(chunks)).toBe(1);
-  });
-
-  it('removes a deleted source from its projects', async () => {
-    const { source } = await seed();
-    const project = await projectFactory.create({}, create());
-    await projectSourceFactory.create(
-      { projectId: project.id, sourceId: source.id },
-      create(),
-    );
     await handle.db.delete(sources).where(eq(sources.id, source.id));
-    expect(await count(projectSources)).toBe(0);
     const [kept] = await handle.db
       .select()
       .from(projects)
-      .where(eq(projects.id, project.id));
-    expect(kept).toEqual(project);
+      .where(eq(projects.id, source.projectId));
+    expect(kept).toBeDefined();
   });
 
   it('moves a project updated_at forward on every update', async () => {

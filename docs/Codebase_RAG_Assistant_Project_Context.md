@@ -178,9 +178,9 @@ Use hybrid retrieval: PostgreSQL full-text search catches exact identifiers and 
 
 Repository source code, chunks, embeddings, prompts containing repository content, chat history containing code, and summaries derived from private source must not be sent to hosted AI or other remote services. V1 uses local inference for all repositories.
 
-Each source has a privacy mode (decision 0017). `local` is the default: its content never leaves the machine. `shareable` content may be disclosed to an external destination only through `DisclosurePolicyService`, and only when `EXTERNAL_DISCLOSURE_ENABLED=true` (default `false`). A source becomes `shareable` only through `PUT /sources/:id/privacy-mode` with the source name typed back. The only external destination is a coding agent calling the MCP server (decision 0018), which reads `shareable` sources through `GET /retrieve/scopes` and `POST /retrieve`. Embeddings and the API's own egress stay local-only for every source.
+Each project has a privacy mode (decisions 0017 and 0019), and its sources inherit it. `local` (Private) is the default: its content never leaves the machine. `shareable` (Public) content may be disclosed to an external destination only through `DisclosurePolicyService`, and only when `EXTERNAL_DISCLOSURE_ENABLED=true` (default `false`). A project becomes `shareable` only through `PUT /projects/:id/privacy-mode` with the project name typed back. The only external destination is a coding agent calling the MCP server (decision 0018), which reads the sources of public projects through `GET /retrieve/scopes` and `POST /retrieve`. Embeddings and the API's own egress stay local-only for every project.
 
-Stage 21 (decision 0019, proposed) makes the project the privacy boundary: every source belongs to one project, the project is private or public, and its sources inherit the mode.
+Every source belongs to exactly one project, and a chat or search names the project it asks about.
 
 - No hosted LLM or embedding providers in V1; no automatic remote fallback.
 - Configure the local inference endpoint explicitly and reject remote endpoints by default. If the local model is unavailable, return a clear error.

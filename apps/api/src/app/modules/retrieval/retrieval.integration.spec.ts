@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { BadRequestException, type INestApplication } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import type { SearchResponse } from '@codebase-ai/contracts';
 import { type DatabaseHandle, schema } from '@codebase-ai/server-database';
@@ -9,7 +9,6 @@ import {
   describeWithDatabase,
   prepareDedicatedDatabase,
   projectFactory,
-  projectSourceFactory,
   sourceFactory,
   sourceFileFactory,
   type SourceRow,
@@ -193,29 +192,25 @@ describeWithDatabase('hybrid retrieval', (baseUrl) => {
     const identifier = 'computeInvoiceTotal';
     const content = `export function ${identifier}() {}`;
 
-    const newProject = async (...members: SourceRow[]) => {
-      const project = await projectFactory.create({}, create());
-      for (const member of members) {
-        await projectSourceFactory.create(
-          { projectId: project.id, sourceId: member.id },
-          create(),
-        );
-      }
-      return project;
-    };
+    const newProject = () => projectFactory.create({}, create());
+    const repositoryIn = (projectId: string) =>
+      sourceFactory.create({ projectId }, create());
 
-    const searchProject = async (projectId: string) =>
-      search(identifier, await projectScope.resolveSourceIds(projectId));
+    const searchProject = async (projectId: string, sourceIds?: string[]) =>
+      search(
+        identifier,
+        await projectScope.resolveSourceIds(projectId, sourceIds),
+      );
 
-    it('never returns chunks of a source that shares a different project', async () => {
-      const repoA = await newRepository();
-      const repoB = await newRepository();
+    it('never returns chunks of a source that belongs to another project', async () => {
+      const projectA = await newProject();
+      const projectB = await newProject();
+      const repoA = await repositoryIn(projectA.id);
+      const repoB = await repositoryIn(projectB.id);
       await seedChunk(repoA, { content, axis: 3 });
       await seedChunk(repoB, { content });
-      const onlyA = await newProject(repoA);
-      await newProject(repoA, repoB);
 
-      const results = await searchProject(onlyA.id);
+      const results = await searchProject(projectA.id);
 
       expect(results.length).toBeGreaterThan(0);
       expect(results.every((chunk) => chunk.sourceId === repoA.id)).toBe(true);
@@ -229,23 +224,44 @@ describeWithDatabase('hybrid retrieval', (baseUrl) => {
       await expect(searchProject(empty.id)).resolves.toEqual([]);
     });
 
-    it('keeps sources and chunks when a project is deleted', async () => {
-      const repo = await newRepository();
+    it('narrows the search to the sources named inside the project', async () => {
+      const project = await newProject();
+      const first = await repositoryIn(project.id);
+      const second = await repositoryIn(project.id);
+      await seedChunk(first, { content, axis: 3 });
+      await seedChunk(second, { content });
+
+      const results = await searchProject(project.id, [second.id]);
+
+      expect(results.map((chunk) => chunk.sourceId)).toEqual([second.id]);
+    });
+
+    it('rejects a source outside the project', async () => {
+      const project = await newProject();
+      const outsider = await newRepository();
+
+      await expect(
+        projectScope.resolveSourceIds(project.id, [outsider.id]),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('deletes the sources and chunks of a deleted project', async () => {
+      const project = await newProject();
+      const repo = await repositoryIn(project.id);
       await seedChunk(repo, { content });
-      const project = await newProject(repo);
 
       await handle.db.delete(projects).where(eq(projects.id, project.id));
 
-      expect(await handle.db.select().from(sources)).toHaveLength(1);
-      expect(await search(identifier, [repo.id])).toHaveLength(1);
+      expect(await handle.db.select().from(sources)).toHaveLength(0);
+      expect(await search(identifier, [repo.id])).toHaveLength(0);
     });
 
-    it('drops a deleted source from its projects', async () => {
-      const kept = await newRepository();
-      const removed = await newRepository();
+    it('drops a deleted source from its project', async () => {
+      const project = await newProject();
+      const kept = await repositoryIn(project.id);
+      const removed = await repositoryIn(project.id);
       await seedChunk(kept, { content, axis: 3 });
       await seedChunk(removed, { content });
-      const project = await newProject(kept, removed);
 
       await handle.db.delete(sources).where(eq(sources.id, removed.id));
 
@@ -463,7 +479,7 @@ describeWithDatabase('hybrid retrieval', (baseUrl) => {
 
       const response = await authorizedAgent(app)
         .post('/search')
-        .send({ query: 'computeInvoiceTotal', sourceIds: [repo.id] })
+        .send({ query: 'computeInvoiceTotal', projectId: repo.projectId })
         .expect(200);
 
       const body = response.body as SearchResponse;
@@ -483,7 +499,11 @@ describeWithDatabase('hybrid retrieval', (baseUrl) => {
     });
 
     it('searches the sources of a project', async () => {
-      const repoA = await newRepository();
+      const project = await projectFactory.create({}, create());
+      const repoA = await sourceFactory.create(
+        { projectId: project.id },
+        create(),
+      );
       const repoB = await newRepository();
       const target = await seedChunk(repoA, {
         content: 'export function computeInvoiceTotal() {}',
@@ -491,11 +511,6 @@ describeWithDatabase('hybrid retrieval', (baseUrl) => {
       await seedChunk(repoB, {
         content: 'export function computeInvoiceTotal() {}',
       });
-      const project = await projectFactory.create({}, create());
-      await projectSourceFactory.create(
-        { projectId: project.id, sourceId: repoA.id },
-        create(),
-      );
 
       const response = await authorizedAgent(app)
         .post('/search')

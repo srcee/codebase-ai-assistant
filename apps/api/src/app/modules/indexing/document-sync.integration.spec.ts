@@ -72,6 +72,7 @@ describeWithDatabase('document sync', (baseUrl) => {
   let box: Sandbox;
   let config: AppConfig;
   let answer: string;
+  let projectId: string;
   const prompts: ChatMessage[][] = [];
   const embedBatch = jest.fn<Promise<number[][]>, [readonly string[]]>();
 
@@ -82,10 +83,19 @@ describeWithDatabase('document sync', (baseUrl) => {
   const uniqueName = (prefix: string) =>
     `${prefix}-${faker.string.alphanumeric(10).toLowerCase()}`;
 
-  const registerFolder = async (path: string): Promise<string> => {
+  const createProject = async (name = 'Docs'): Promise<string> =>
+    (
+      (await api().post('/projects').send({ name }).expect(201))
+        .body as ProjectResponse
+    ).id;
+
+  const registerFolder = async (
+    path: string,
+    inProject = projectId,
+  ): Promise<string> => {
     const response = await api()
       .post('/document-collections')
-      .send({ name: 'Docs', origin: 'folder', path })
+      .send({ projectId: inProject, name: 'Docs', origin: 'folder', path })
       .expect(201);
     return (response.body as DocumentCollectionResponse).id;
   };
@@ -176,20 +186,20 @@ describeWithDatabase('document sync', (baseUrl) => {
     });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     prompts.length = 0;
     answer = 'No answer.';
     embedBatch.mockReset();
     embedBatch.mockImplementation(async (texts) =>
       texts.map(() => unitVector()),
     );
+    projectId = await createProject();
   });
 
   afterEach(async () => {
     await runner().whenIdle();
     await handle.db.delete(schema.conversations);
     await handle.db.delete(schema.projects);
-    await handle.db.delete(sources);
     jest.restoreAllMocks();
   });
 
@@ -469,7 +479,10 @@ describeWithDatabase('document sync', (baseUrl) => {
 
       const repository = makeGitRepository(box.root, uniqueName('repo'));
       const codebase = (
-        await api().post('/codebases').send({ path: repository }).expect(201)
+        await api()
+          .post('/codebases')
+          .send({ projectId, path: repository })
+          .expect(201)
       ).body as CodebaseResponse;
       await api().post(`/document-collections/${codebase.id}/sync`).expect(404);
       await api()
@@ -485,25 +498,16 @@ describeWithDatabase('document sync', (baseUrl) => {
   });
 
   describe('project sync', () => {
-    const createProject = async (sourceIds: string[]): Promise<string> => {
-      const project = (
-        await api().post('/projects').send({ name: 'Product' }).expect(201)
-      ).body as ProjectResponse;
-      await api()
-        .put(`/projects/${project.id}/sources`)
-        .send({ sourceIds })
-        .expect(200);
-      return project.id;
-    };
-
     it('starts one job per source and reports sources that are already syncing', async () => {
       const repository = makeGitRepository(box.root, uniqueName('repo'));
       writeFiles(repository, { 'src/a.ts': 'export const a = 1;\n' });
       const codebase = (
-        await api().post('/codebases').send({ path: repository }).expect(201)
+        await api()
+          .post('/codebases')
+          .send({ projectId, path: repository })
+          .expect(201)
       ).body as CodebaseResponse;
       const { id: collectionId } = await registerSample();
-      const projectId = await createProject([codebase.id, collectionId]);
 
       const release = blockEmbeddings();
       const first = (
@@ -538,21 +542,16 @@ describeWithDatabase('document sync', (baseUrl) => {
         'roles.md':
           '# Roles\n\n## Reviewer\n\nA reviewer may also delete projects (outsider).\n',
       });
-      const outsiderId = await registerFolder(outsiderPath);
+      const outsiderProject = await createProject('Outsider project');
+      const outsiderId = await registerFolder(outsiderPath, outsiderProject);
       await syncAndWait(member.id);
       await syncAndWait(outsiderId);
-      const project = (
-        await api().post('/projects').send({ name: 'Docs' }).expect(201)
-      ).body as ProjectResponse;
-      await api()
-        .put(`/projects/${project.id}/sources`)
-        .send({ sourceIds: [member.id] })
-        .expect(200);
+      const project = projectId;
 
       const search = (
         await api()
           .post('/search')
-          .send({ query: 'What may a reviewer do?', projectId: project.id })
+          .send({ query: 'What may a reviewer do?', projectId: project })
           .expect(200)
       ).body as SearchResponse;
       expect(search.results.length).toBeGreaterThan(0);
@@ -564,7 +563,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       const response = await bufferEventStream(
         api()
           .post('/chat')
-          .send({ question: 'What may a reviewer do?', projectId: project.id }),
+          .send({ question: 'What may a reviewer do?', projectId: project }),
       );
       const done = parseEventStream(response.body as string).find(
         (event) => event.event === 'done',

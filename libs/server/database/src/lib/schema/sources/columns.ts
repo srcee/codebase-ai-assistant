@@ -1,17 +1,14 @@
 import type { BuildExtraConfigColumns } from 'drizzle-orm';
-import { text, timestamp } from 'drizzle-orm/pg-core';
+import { text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, id } from '../shared/columns';
 
 export const columns = {
   id: id(),
+  projectId: uuid('project_id').notNull(),
   name: text('name').notNull(),
   kind: text('kind').notNull().default('code_repository'),
-  origin: text('origin'),
+  origin: text('origin').notNull().default('folder'),
   canonicalPath: text('canonical_path').unique(),
-  privacyMode: text('privacy_mode').notNull().default('local'),
-  privacyModeChangedAt: timestamp('privacy_mode_changed_at', {
-    withTimezone: true,
-  }),
   status: text('status').notNull().default('registered'),
   lastIndexedCommit: text('last_indexed_commit'),
   createdAt: createdAt(),

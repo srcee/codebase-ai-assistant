@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import type {
   CodebaseResponse,
+  ProjectResponse,
   LatestIndexJobResponse,
 } from '@codebase-ai/contracts';
 import { type AppConfig, loadConfig } from '@codebase-ai/server-config';
@@ -79,9 +80,16 @@ if (!enabled) {
       const repositoryPath = makeGitRepository(box.root, 'harbor-shop');
       cpSync(join(evalRoot(), 'corpus'), repositoryPath, { recursive: true });
       const api = authorizedAgent(app);
+      const project = await api
+        .post('/projects')
+        .send({ name: 'Harbor Shop' })
+        .expect(201);
       const registered = await api
         .post('/codebases')
-        .send({ path: repositoryPath })
+        .send({
+          projectId: (project.body as ProjectResponse).id,
+          path: repositoryPath,
+        })
         .expect(201);
       codebaseId = (registered.body as CodebaseResponse).id;
 

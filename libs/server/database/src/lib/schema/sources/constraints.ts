@@ -1,25 +1,23 @@
 import { sql } from 'drizzle-orm';
-import { check } from 'drizzle-orm/pg-core';
+import { check, foreignKey } from 'drizzle-orm/pg-core';
+import { projects } from '../projects/table';
 import type { Columns } from './columns';
 
 export const constraints = (table: Columns) => [
+  foreignKey({
+    name: 'sources_project_id_projects_id_fk',
+    columns: [table.projectId],
+    foreignColumns: [projects.id],
+  }).onDelete('cascade'),
   check(
     'sources_kind_check',
     sql`${table.kind} in ('code_repository', 'document_collection')`,
   ),
   check('sources_origin_check', sql`${table.origin} in ('folder', 'upload')`),
-  check(
-    'sources_document_collection_origin_check',
-    sql`${table.kind} <> 'document_collection' or ${table.origin} is not null`,
-  ),
-  // Upload collections live in the blob store; every other source is a folder on disk.
+  // Uploaded sources live in the blob store; every other source is a folder on disk.
   check(
     'sources_canonical_path_check',
-    sql`(${table.origin} is not distinct from 'upload') = (${table.canonicalPath} is null)`,
-  ),
-  check(
-    'sources_privacy_mode_check',
-    sql`${table.privacyMode} in ('local', 'shareable')`,
+    sql`(${table.origin} = 'upload') = (${table.canonicalPath} is null)`,
   ),
   check(
     'sources_status_check',

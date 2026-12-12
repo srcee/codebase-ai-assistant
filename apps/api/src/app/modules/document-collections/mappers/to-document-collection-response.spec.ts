@@ -9,21 +9,14 @@ describe('toDocumentCollectionResponse', () => {
 
     expect(toDocumentCollectionResponse(row, relativePath)).toEqual({
       id: row.id,
+      projectId: row.projectId,
       name: row.name,
       origin: 'folder',
       relativePath,
       status: 'ready',
-      privacyMode: 'local',
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     });
-  });
-
-  it('reports the privacy mode of the source', () => {
-    const row = folderCollectionFactory.build({ privacyMode: 'shareable' });
-    expect(toDocumentCollectionResponse(row, null).privacyMode).toBe(
-      'shareable',
-    );
   });
 
   it('never exposes the canonical path', () => {

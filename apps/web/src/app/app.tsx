@@ -26,22 +26,21 @@ import { Composer } from './components/composer';
 import { ConversationList } from './components/conversation-list';
 import { HealthProblems, HealthStatus } from './components/health-banner';
 import { MessageList } from './components/message-list';
+import { ProjectsView } from './components/projects-view';
 import { ScopePicker } from './components/scope-picker';
 import { ScopeSummary } from './components/scope-summary';
-import { SourcesView } from './components/sources-view';
 import { ThemeControls } from './components/theme-controls';
 import { useChat } from './hooks/use-chat';
 import { useConversations } from './hooks/use-conversations';
 import { useHealth } from './hooks/use-health';
 import { useScopes } from './hooks/use-scopes';
 import { useSharingEnabled } from './hooks/use-settings';
-import type { ChatScope } from './types/chat-scope';
 
-type View = 'chat' | 'sources';
+type View = 'chat' | 'projects';
 
 const VIEWS: { id: View; label: string; Icon: typeof IconDatabase }[] = [
   { id: 'chat', label: 'Chat', Icon: IconMessageCircle },
-  { id: 'sources', label: 'Sources', Icon: IconDatabase },
+  { id: 'projects', label: 'Projects', Icon: IconDatabase },
 ];
 
 export function App() {
@@ -50,14 +49,18 @@ export function App() {
   const sharingEnabled = useSharingEnabled();
   const conversations = useConversations();
   const chat = useChat(conversations.refresh);
-  const [scope, setScope] = useState<ChatScope | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
   const [view, setView] = useState<View>('chat');
   const [navOpened, nav] = useDisclosure(false);
 
+  const chooseProject = (id: string | null) => {
+    // A conversation keeps the project of its first turn.
+    if (id !== projectId) chat.reset();
+    setProjectId(id);
+  };
+
   const openConversation = (conversation: ConversationSummary) => {
-    if (conversation.projectId) {
-      setScope({ kind: 'project', id: conversation.projectId });
-    }
+    if (conversation.projectId) setProjectId(conversation.projectId);
     void chat.open(conversation.id);
     nav.close();
   };
@@ -67,9 +70,13 @@ export function App() {
     void conversations.remove(id);
   };
 
-  const deleteSource = (id: string) => {
-    if (scope?.kind === 'source' && scope.id === id) setScope(null);
+  const deleteProject = (id: string) => {
+    if (projectId === id) {
+      setProjectId(null);
+      chat.reset();
+    }
     void scopes.reload();
+    void conversations.refresh();
   };
 
   const error = chat.error ?? scopes.error ?? conversations.error;
@@ -135,16 +142,13 @@ export function App() {
               <Stack gap="sm">
                 <ScopePicker
                   projects={scopes.projects}
-                  codebases={scopes.codebases}
-                  collections={scopes.collections}
-                  value={scope}
-                  onChange={setScope}
+                  value={projectId}
+                  onChange={chooseProject}
                 />
                 <ScopeSummary
-                  scope={scope}
-                  projects={scopes.projects}
-                  codebases={scopes.codebases}
-                  collections={scopes.collections}
+                  project={scopes.projects.find(
+                    (item) => item.id === projectId,
+                  )}
                   sharingEnabled={sharingEnabled}
                 />
                 <Button
@@ -174,7 +178,7 @@ export function App() {
       </AppShell.Navbar>
 
       <AppShell.Main>
-        {view === 'sources' ? (
+        {view === 'projects' ? (
           <Container size="lg" py="lg">
             <Stack gap="lg">
               <HealthProblems state={health} />
@@ -183,12 +187,13 @@ export function App() {
                   {scopes.error}
                 </Alert>
               )}
-              <SourcesView
+              <ProjectsView
+                projects={scopes.projects}
                 codebases={scopes.codebases}
                 collections={scopes.collections}
                 sharingEnabled={sharingEnabled}
                 onChanged={scopes.reload}
-                onDeleted={deleteSource}
+                onDeleted={deleteProject}
               />
             </Stack>
           </Container>
@@ -213,10 +218,10 @@ export function App() {
                   </Alert>
                 )}
                 <Composer
-                  disabled={scope === null}
+                  disabled={projectId === null}
                   busy={chat.busy}
                   onSend={(question) =>
-                    scope && void chat.send(question, scope)
+                    projectId && void chat.send(question, projectId)
                   }
                   onStop={chat.stop}
                 />

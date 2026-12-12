@@ -9,10 +9,12 @@ import { errorMessage, sendJson } from '../api/http';
 import classes from './register-form.module.css';
 
 interface RegisterRepositoryFormProps {
+  projectId: string;
   onRegistered: () => void;
 }
 
 export function RegisterRepositoryForm({
+  projectId,
   onRegistered,
 }: RegisterRepositoryFormProps) {
   const [path, setPath] = useState('');
@@ -25,8 +27,8 @@ export function RegisterRepositoryForm({
     setBusy(true);
     try {
       const body: CreateCodebaseRequest = name.trim()
-        ? { path: path.trim(), name: name.trim() }
-        : { path: path.trim() };
+        ? { projectId, path: path.trim(), name: name.trim() }
+        : { projectId, path: path.trim() };
       await sendJson<CodebaseResponse>('POST', '/codebases', body);
       setPath('');
       setName('');

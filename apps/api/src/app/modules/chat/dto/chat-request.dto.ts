@@ -13,13 +13,16 @@ import {
 import type { ChatRequest } from '@codebase-ai/contracts';
 import { trimString } from '../../projects/utils/trim-string';
 
-/** The configured question limit is checked by ChatService; the scope by SearchScopeService. */
+/** The configured question limit is checked by ChatService; the scope by ProjectScopeService. */
 export class ChatRequestDto implements ChatRequest {
   @Transform(trimString)
   @IsString()
   @IsNotEmpty()
   @MaxLength(20000)
   question!: string;
+
+  @IsUUID()
+  projectId!: string;
 
   @IsOptional()
   @IsArray()
@@ -28,10 +31,6 @@ export class ChatRequestDto implements ChatRequest {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   sourceIds?: string[];
-
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
 
   @IsOptional()
   @IsUUID()

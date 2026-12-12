@@ -1,7 +1,6 @@
 import type {
   DocumentCollectionResponse,
   DocumentOrigin,
-  PrivacyMode,
   SourceStatus,
 } from '@codebase-ai/contracts';
 import type { schema } from '@codebase-ai/server-database';
@@ -15,11 +14,11 @@ export function toDocumentCollectionResponse(
 ): DocumentCollectionResponse {
   return {
     id: row.id,
+    projectId: row.projectId,
     name: row.name,
     origin: row.origin as DocumentOrigin,
     relativePath,
     status: row.status as SourceStatus,
-    privacyMode: row.privacyMode as PrivacyMode,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

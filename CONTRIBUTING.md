@@ -7,7 +7,7 @@
 - Docs refer to pull requests (`PR #18`), never to ticket numbers.
 - Merge to `main` via pull request or squash merge. One vertical slice per PR.
 
-Last used ticket: **CAA-33**. Next: **CAA-34**.
+Last used ticket: **CAA-34**. Next: **CAA-35**.
 
 ## Commits
 

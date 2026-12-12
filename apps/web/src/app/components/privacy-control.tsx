@@ -101,9 +101,9 @@ export function PrivacyControl({
       <Modal opened={opened} onClose={close} title={`Make ${name} public`}>
         <Stack gap="md">
           <Text size="sm">
-            Content from this source may be sent to external clients you
-            connect, such as coding agents, when they search it. Embeddings stay
-            on this machine.
+            Content from the sources of this project may be sent to external
+            clients you connect, such as coding agents, when they search it.
+            Embeddings stay on this machine.
           </Text>
           {sharingEnabled === false && (
             <Alert color="yellow" icon={<IconAlertCircle />}>
@@ -113,12 +113,12 @@ export function PrivacyControl({
           )}
           {sharingEnabled === true && (
             <Text size="sm" c="dimmed">
-              Sharing is enabled on this machine, so this source becomes
+              Sharing is enabled on this machine, so this project becomes
               available to external clients right away.
             </Text>
           )}
           <TextInput
-            label="Type the source name to confirm"
+            label="Type the project name to confirm"
             description={name}
             value={confirmName}
             onChange={(event) => setConfirmName(event.currentTarget.value)}

@@ -23,8 +23,8 @@ export class DocumentCollectionsController {
   ): Promise<DocumentCollectionResponse> {
     // Validation allows a path for folder collections only.
     return body.path === undefined
-      ? this.collections.registerUpload(body.name)
-      : this.collections.registerFolder(body.name, body.path);
+      ? this.collections.registerUpload(body.projectId, body.name)
+      : this.collections.registerFolder(body.projectId, body.name, body.path);
   }
 
   @Get()

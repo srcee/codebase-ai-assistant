@@ -1,6 +1,6 @@
 # 0019: Projects as the privacy boundary
 
-Status: proposed
+Status: accepted
 
 ## Context
 

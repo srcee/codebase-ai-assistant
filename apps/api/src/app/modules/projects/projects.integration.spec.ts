@@ -5,6 +5,7 @@ import {
   DATABASE_SETUP_TIMEOUT_MS,
   describeWithDatabase,
   prepareDedicatedDatabase,
+  projectFactory,
   sourceFactory,
 } from '@codebase-ai/server-database/testing';
 import { testConfig } from '@codebase-ai/server-testing';
@@ -27,9 +28,6 @@ describeWithDatabase('projects API', (baseUrl) => {
   ): Promise<ProjectResponse> =>
     (await api().post('/projects').send(body).expect(201))
       .body as ProjectResponse;
-  const newSource = () => sourceFactory.create({}, dbOptions());
-  const replaceSources = (id: string, sourceIds: string[]) =>
-    api().put(`/projects/${id}/sources`).send({ sourceIds });
 
   beforeAll(async () => {
     const prepared = await prepareDedicatedDatabase(baseUrl, 'projects');
@@ -42,7 +40,6 @@ describeWithDatabase('projects API', (baseUrl) => {
   afterEach(async () => {
     jest.restoreAllMocks();
     await handle.db.delete(schema.projects);
-    await handle.db.delete(schema.sources);
   });
 
   afterAll(async () => {
@@ -51,7 +48,7 @@ describeWithDatabase('projects API', (baseUrl) => {
   });
 
   describe('create, list, get, update, delete', () => {
-    it('creates a project with a trimmed name and no sources', async () => {
+    it('creates a private project with a trimmed name', async () => {
       const request = createProjectRequestFactory.build();
       const response = await api()
         .post('/projects')
@@ -61,10 +58,8 @@ describeWithDatabase('projects API', (baseUrl) => {
         id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         name: request.name,
         description: request.description,
-        sourceIds: [],
-        effectiveMode: 'local',
-        shareableSourceCount: 0,
-        localSourceCount: 0,
+        privacyMode: 'local',
+        privacyModeChangedAt: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -84,48 +79,15 @@ describeWithDatabase('projects API', (baseUrl) => {
       expect(list.body).toHaveLength(2);
     });
 
-    it('lists projects ordered by name with their sources', async () => {
-      const source = await newSource();
+    it('lists projects ordered by name', async () => {
       const second = await createProject({ name: 'beta' });
       const first = await createProject({ name: 'alpha' });
-      await replaceSources(second.id, [source.id]).expect(200);
 
       const response = await api().get('/projects').expect(200);
 
       expect(
-        (response.body as ProjectResponse[]).map((project) => [
-          project.id,
-          project.sourceIds,
-        ]),
-      ).toEqual([
-        [first.id, []],
-        [second.id, [source.id]],
-      ]);
-    });
-
-    it('derives the effective mode from its sources', async () => {
-      const shareable = await sourceFactory.create(
-        { privacyMode: 'shareable' },
-        dbOptions(),
-      );
-      const local = await newSource();
-      const project = await createProject();
-
-      await replaceSources(project.id, [shareable.id]).expect(200);
-      expect((await api().get(`/projects/${project.id}`)).body).toMatchObject({
-        effectiveMode: 'shareable',
-        shareableSourceCount: 1,
-        localSourceCount: 0,
-      });
-
-      await replaceSources(project.id, [shareable.id, local.id]).expect(200);
-      const [listed] = (await api().get('/projects').expect(200))
-        .body as ProjectResponse[];
-      expect(listed).toMatchObject({
-        effectiveMode: 'local',
-        shareableSourceCount: 1,
-        localSourceCount: 1,
-      });
+        (response.body as ProjectResponse[]).map((project) => project.id),
+      ).toEqual([first.id, second.id]);
     });
 
     it('gets a project by id', async () => {
@@ -134,8 +96,11 @@ describeWithDatabase('projects API', (baseUrl) => {
       expect(response.body).toEqual(created);
     });
 
-    it('updates the name and description', async () => {
-      const created = await createProject();
+    it('updates the name and description and keeps the privacy mode', async () => {
+      const created = await projectFactory.create(
+        { privacyMode: 'shareable' },
+        dbOptions(),
+      );
       const update = createProjectRequestFactory.build();
 
       const response = await api()
@@ -147,6 +112,7 @@ describeWithDatabase('projects API', (baseUrl) => {
         id: created.id,
         name: update.name,
         description: update.description,
+        privacyMode: 'shareable',
       });
     });
 
@@ -162,16 +128,20 @@ describeWithDatabase('projects API', (baseUrl) => {
       });
     });
 
-    it('deletes a project and keeps its sources', async () => {
-      const source = await newSource();
+    it('deletes a project with its sources', async () => {
       const created = await createProject();
-      await replaceSources(created.id, [source.id]).expect(200);
+      await sourceFactory.create({ projectId: created.id }, dbOptions());
+      const other = await createProject();
+      const kept = await sourceFactory.create(
+        { projectId: other.id },
+        dbOptions(),
+      );
 
       await api().delete(`/projects/${created.id}`).expect(204);
 
       await api().get(`/projects/${created.id}`).expect(404);
-      expect(await handle.db.select().from(schema.sources)).toHaveLength(1);
-      expect(await handle.db.select().from(schema.projectSources)).toEqual([]);
+      const remaining = await handle.db.select().from(schema.sources);
+      expect(remaining.map((source) => source.id)).toEqual([kept.id]);
     });
 
     it('logs changes by id only', async () => {
@@ -196,84 +166,19 @@ describeWithDatabase('projects API', (baseUrl) => {
       await api().get(`/projects/${unknown}`).expect(404);
       await api().patch(`/projects/${unknown}`).send({ name: 'x' }).expect(404);
       await api().delete(`/projects/${unknown}`).expect(404);
-      await replaceSources(unknown, []).expect(404);
     });
 
     it('returns 400 for a malformed id', async () => {
       await api().get('/projects/not-a-uuid').expect(400);
       await api().delete('/projects/not-a-uuid').expect(400);
-      await replaceSources('not-a-uuid', []).expect(400);
     });
-  });
 
-  describe('sources', () => {
-    it('replaces the whole set', async () => {
-      const [a, b, c] = [
-        await newSource(),
-        await newSource(),
-        await newSource(),
-      ];
+    it('no longer replaces the sources of a project', async () => {
       const created = await createProject();
-
-      await replaceSources(created.id, [a.id, b.id]).expect(200);
-      const response = await replaceSources(created.id, [c.id, b.id]).expect(
-        200,
-      );
-
-      expect(new Set((response.body as ProjectResponse).sourceIds)).toEqual(
-        new Set([b.id, c.id]),
-      );
-      const fetched = await api().get(`/projects/${created.id}`).expect(200);
-      expect(fetched.body).toEqual(response.body);
-    });
-
-    it('empties the set', async () => {
-      const source = await newSource();
-      const created = await createProject();
-      await replaceSources(created.id, [source.id]).expect(200);
-
-      const response = await replaceSources(created.id, []).expect(200);
-
-      expect((response.body as ProjectResponse).sourceIds).toEqual([]);
-    });
-
-    it('lets one source belong to several projects', async () => {
-      const source = await newSource();
-      const first = await createProject();
-      const second = await createProject();
-      await replaceSources(first.id, [source.id]).expect(200);
-      await replaceSources(second.id, [source.id]).expect(200);
-
-      const list = await api().get('/projects').expect(200);
-      for (const project of list.body as ProjectResponse[]) {
-        expect(project.sourceIds).toEqual([source.id]);
-      }
-    });
-
-    it('rejects unknown source ids without echoing them and keeps the old set', async () => {
-      const source = await newSource();
-      const unknown = faker.string.uuid();
-      const created = await createProject();
-      await replaceSources(created.id, [source.id]).expect(200);
-
-      const response = await replaceSources(created.id, [
-        source.id,
-        unknown,
-      ]).expect(400);
-
-      assertNotLeaked(response.body, unknown);
-      const fetched = await api().get(`/projects/${created.id}`).expect(200);
-      expect((fetched.body as ProjectResponse).sourceIds).toEqual([source.id]);
-    });
-
-    it('treats differently cased ids as the same source', async () => {
-      const source = await newSource();
-      const created = await createProject();
-      await replaceSources(created.id, [
-        source.id,
-        source.id.toUpperCase(),
-      ]).expect(400);
-      await replaceSources(created.id, [source.id.toUpperCase()]).expect(200);
+      await api()
+        .put(`/projects/${created.id}/sources`)
+        .send({ sourceIds: [] })
+        .expect(404);
     });
   });
 
@@ -291,7 +196,7 @@ describeWithDatabase('projects API', (baseUrl) => {
       ['unknown field', { name: faker.lorem.word(), sourceIds: [] }],
       [
         'a privacy mode',
-        { name: faker.lorem.word(), effectiveMode: 'shareable' },
+        { name: faker.lorem.word(), privacyMode: 'shareable' },
       ],
     ])('rejects a create with %s', async (_label, body) => {
       await api().post('/projects').send(body).expect(400);
@@ -302,27 +207,13 @@ describeWithDatabase('projects API', (baseUrl) => {
       ['a null name', { name: null }],
       ['an empty name', { name: ' ' }],
       ['an unknown field', { kind: 'other' }],
-      ['a privacy mode', { effectiveMode: 'shareable' }],
+      ['a privacy mode', { privacyMode: 'shareable' }],
     ])('rejects an update with %s', async (_label, body) => {
       const created = await createProject();
       await api().patch(`/projects/${created.id}`).send(body).expect(400);
-    });
-
-    it.each([
-      ['a missing list', {}],
-      ['a non-array', { sourceIds: 'x' }],
-      ['an invalid id', { sourceIds: ['nope'] }],
-      [
-        'a repeated id',
-        { sourceIds: Array(2).fill('2f0c2b6e-6c5b-4a43-9d0b-6a3a2c1f9e11') },
-      ],
-      [
-        'more than 100 ids',
-        { sourceIds: Array.from({ length: 101 }, () => faker.string.uuid()) },
-      ],
-    ])('rejects a sources replacement with %s', async (_label, body) => {
-      const created = await createProject();
-      await api().put(`/projects/${created.id}/sources`).send(body).expect(400);
+      expect((await api().get(`/projects/${created.id}`)).body).toEqual(
+        created,
+      );
     });
   });
 });

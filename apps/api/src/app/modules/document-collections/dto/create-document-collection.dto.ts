@@ -3,6 +3,7 @@ import {
   IsIn,
   IsNotEmpty,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   ValidateBy,
@@ -12,6 +13,9 @@ import type { DocumentOrigin } from '@codebase-ai/contracts';
 const MAX_PATH_LENGTH = 4096;
 
 export class CreateDocumentCollectionDto {
+  @IsUUID()
+  projectId!: string;
+
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )

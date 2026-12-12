@@ -3,12 +3,16 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
 } from 'class-validator';
 import type { CreateCodebaseRequest } from '@codebase-ai/contracts';
 
 export class CreateCodebaseDto implements CreateCodebaseRequest {
+  @IsUUID()
+  projectId!: string;
+
   @IsString()
   @IsNotEmpty()
   @MaxLength(4096)

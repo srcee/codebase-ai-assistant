@@ -2,10 +2,8 @@ import type { ChatRequest } from '@codebase-ai/contracts';
 import { fireEvent, screen, within } from '@testing-library/react';
 import {
   chatDoneEventFactory,
-  codebaseResponseFactory,
   conversationResponseFactory,
   conversationSummaryFactory,
-  documentCollectionResponseFactory,
   faker,
   healthResponseFactory,
   projectResponseFactory,
@@ -15,12 +13,8 @@ import { render } from '../testing/render';
 import App from './app';
 
 const project = projectResponseFactory.build();
-const codebase = codebaseResponseFactory.build();
-const collection = documentCollectionResponseFactory.build();
 const scopes = {
   'GET /projects': () => json(200, [project]),
-  'GET /codebases': () => json(200, [codebase]),
-  'GET /document-collections': () => json(200, [collection]),
 };
 
 const chooseScope = async (value: string) => {
@@ -82,40 +76,18 @@ describe('App', () => {
   });
 
   describe('chat', () => {
-    it('groups projects, repositories, and document collections', async () => {
+    it('lists projects only, with their mode', async () => {
       mockApi(scopes);
       render(<App />);
       await screen.findByRole('option', { name: `${project.name} (private)` });
 
-      const groups: [string, string][] = [
-        ['Projects', `${project.name} (private)`],
-        ['Repositories', `${codebase.name} (private)`],
-        ['Document collections', `${collection.name} (private)`],
-      ];
-      for (const [label, name] of groups) {
-        const group = screen.getByRole('group', { name: label });
-        expect(within(group).getByRole('option', { name })).toBeTruthy();
-      }
-    });
-
-    it('sends a document collection scope', async () => {
-      const fetchMock = mockApi({
-        ...scopes,
-        'POST /chat': () =>
-          eventStream([{ event: 'done', data: chatDoneEventFactory.build() }]),
-      });
-      render(<App />);
-      await chooseScope(`source:${collection.id}`);
-
-      ask('Which role can approve?');
-      await vi.waitFor(() => expect(chatBodies(fetchMock)).toHaveLength(1));
-
-      expect(chatBodies(fetchMock)).toEqual([
-        { question: 'Which role can approve?', sourceIds: [collection.id] },
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+        'Choose a project',
+        `${project.name} (private)`,
       ]);
     });
 
-    it('disables sending until a scope is chosen', async () => {
+    it('disables sending until a project is chosen', async () => {
       mockApi(scopes);
       render(<App />);
       fireEvent.change(screen.getByLabelText('Question'), {
@@ -140,7 +112,7 @@ describe('App', () => {
           ]),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('How are retries handled?');
 
@@ -157,7 +129,7 @@ describe('App', () => {
       ]);
     });
 
-    it('sends a repository scope and continues the conversation', async () => {
+    it('continues the conversation in the same project', async () => {
       const conversationId = faker.string.uuid();
       const fetchMock = mockApi({
         ...scopes,
@@ -168,7 +140,7 @@ describe('App', () => {
           ]),
       });
       render(<App />);
-      await chooseScope(`source:${codebase.id}`);
+      await chooseScope(project.id);
 
       ask('First?');
       await screen.findByRole('list', { name: 'Citations' });
@@ -176,8 +148,41 @@ describe('App', () => {
       await vi.waitFor(() => expect(chatBodies(fetchMock)).toHaveLength(2));
 
       const [first, second] = chatBodies(fetchMock);
-      expect(first).toEqual({ question: 'First?', sourceIds: [codebase.id] });
-      expect(second).toMatchObject({ question: 'Second?', conversationId });
+      expect(first).toEqual({ question: 'First?', projectId: project.id });
+      expect(second).toMatchObject({
+        question: 'Second?',
+        projectId: project.id,
+        conversationId,
+      });
+    });
+
+    it('starts a new chat when another project is chosen', async () => {
+      const other = projectResponseFactory.build();
+      const fetchMock = mockApi({
+        'GET /projects': () => json(200, [project, other]),
+        'POST /chat': () =>
+          eventStream([
+            { event: 'meta', data: { conversationId: faker.string.uuid() } },
+            { event: 'done', data: chatDoneEventFactory.build() },
+          ]),
+      });
+      render(<App />);
+      await chooseScope(project.id);
+      ask('First?');
+      await screen.findByRole('list', { name: 'Citations' });
+
+      await screen.findByRole('option', { name: `${other.name} (private)` });
+      fireEvent.change(screen.getByLabelText('Ask about'), {
+        target: { value: other.id },
+      });
+      expect(screen.queryByRole('list', { name: 'Citations' })).toBeNull();
+      ask('Second?');
+      await vi.waitFor(() => expect(chatBodies(fetchMock)).toHaveLength(2));
+
+      expect(chatBodies(fetchMock)[1]).toEqual({
+        question: 'Second?',
+        projectId: other.id,
+      });
     });
 
     it('shows an abstention with suggestions', async () => {
@@ -191,7 +196,7 @@ describe('App', () => {
         'POST /chat': () => eventStream([{ event: 'done', data: done }]),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('Unknown topic?');
 
@@ -213,7 +218,7 @@ describe('App', () => {
         'POST /chat': () => eventStream([{ event: 'done', data: done }]),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('Vague question?');
 
@@ -233,7 +238,7 @@ describe('App', () => {
         'POST /chat': () => json(503, { statusCode: 503, message }),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('Anything?');
 
@@ -250,7 +255,7 @@ describe('App', () => {
           eventStream([{ event: 'error', data: { message } }]),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('Anything?');
 
@@ -267,7 +272,7 @@ describe('App', () => {
           ),
       });
       render(<App />);
-      await chooseScope(`project:${project.id}`);
+      await chooseScope(project.id);
 
       ask('Long question?');
       fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));

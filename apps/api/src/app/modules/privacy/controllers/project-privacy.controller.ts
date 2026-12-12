@@ -1,17 +1,17 @@
 import { Body, Controller, Param, ParseUUIDPipe, Put } from '@nestjs/common';
-import type { SourcePrivacyResponse } from '@codebase-ai/contracts';
+import type { ProjectResponse } from '@codebase-ai/contracts';
 import { SetPrivacyModeDto } from '../dto/set-privacy-mode.dto';
-import { SourcePrivacyService } from '../services/source-privacy.service';
+import { ProjectPrivacyService } from '../services/project-privacy.service';
 
-@Controller('sources')
-export class SourcePrivacyController {
-  constructor(private readonly privacy: SourcePrivacyService) {}
+@Controller('projects')
+export class ProjectPrivacyController {
+  constructor(private readonly privacy: ProjectPrivacyService) {}
 
   @Put(':id/privacy-mode')
   setMode(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: SetPrivacyModeDto,
-  ): Promise<SourcePrivacyResponse> {
+  ): Promise<ProjectResponse> {
     return this.privacy.setMode(id, body);
   }
 }
