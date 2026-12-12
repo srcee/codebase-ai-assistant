@@ -28,7 +28,7 @@ import { createTestApp } from '../../../testing/create-test-app';
 import { EmbeddingsService } from '../embeddings/services/embeddings.service';
 import { EMBEDDING_PORT } from '../inference/types/embedding-port';
 import { searchTermsFor } from '../ingestion/utils/identifier-terms';
-import { SOURCE_NOT_SHAREABLE_MESSAGE } from './services/external-scope.service';
+import { NOT_SHAREABLE_MESSAGE } from './services/external-scope.service';
 
 const { projects } = schema;
 
@@ -148,7 +148,7 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       assertNotLeaked(response.body, CANARY_LOCAL_SOURCE);
     });
 
-    it('searches every source of a public project', async () => {
+    it('searches every source of a public project and names the project on each result', async () => {
       const { project, source } = await seed(
         'shareable',
         CANARY_SHAREABLE_SOURCE,
@@ -168,67 +168,106 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       expect(body.results.map((result) => result.sourceId).sort()).toEqual(
         [source.id, docs.id].sort(),
       );
-      expect(body.excludedSourceCount).toBe(0);
+      expect(
+        body.results.every(
+          (result) =>
+            result.projectId === project.id &&
+            result.projectName === project.name,
+        ),
+      ).toBe(true);
+      expect(body.results.map((result) => result.sourceKind).sort()).toEqual([
+        'code_repository',
+        'document_collection',
+      ]);
     });
 
-    it('returns nothing for a private project and never names its sources', async () => {
+    it('answers 403 with a fixed message for a private project and never names its sources', async () => {
       const { project, source } = await seed('local', CANARY_LOCAL_SOURCE);
 
       const response = await retrieve({
         query: QUERY,
         projectId: project.id,
-      }).expect(200);
+      }).expect(403);
 
-      expect(response.body).toEqual({ results: [], excludedSourceCount: 1 });
-      assertNotLeaked(response.body, CANARY_LOCAL_SOURCE, source.name);
+      expect(response.body.message).toBe(NOT_SHAREABLE_MESSAGE);
+      assertNotLeaked(
+        response.body,
+        CANARY_LOCAL_SOURCE,
+        source.name,
+        project.name,
+      );
     });
 
     it('answers 403 with a fixed message when a source of a private project is named', async () => {
-      const { source: shareable } = await seed(
+      const { project: publicProject } = await seed(
         'shareable',
         CANARY_SHAREABLE_SOURCE,
       );
-      const { source: privateOne } = await seed('local', CANARY_LOCAL_SOURCE);
+      const { project: privateProject, source: privateOne } = await seed(
+        'local',
+        CANARY_LOCAL_SOURCE,
+      );
 
-      const response = await retrieve({
+      const inPrivate = await retrieve({
         query: QUERY,
-        sourceIds: [shareable.id, privateOne.id],
+        projectId: privateProject.id,
+        sourceIds: [privateOne.id],
+      }).expect(403);
+      const inPublic = await retrieve({
+        query: QUERY,
+        projectId: publicProject.id,
+        sourceIds: [privateOne.id],
       }).expect(403);
 
-      expect(response.body.message).toBe(SOURCE_NOT_SHAREABLE_MESSAGE);
+      expect(inPrivate.body.message).toBe(NOT_SHAREABLE_MESSAGE);
+      expect(inPublic.body).toEqual(inPrivate.body);
       assertNotLeaked(
-        response.body,
+        [inPrivate.body, inPublic.body],
         CANARY_LOCAL_SOURCE,
         CANARY_SHAREABLE_SOURCE,
         privateOne.name,
         privateOne.id,
+        privateProject.name,
       );
     });
 
-    it('answers an unknown source exactly like a private one', async () => {
-      const { source: privateOne } = await seed('local', CANARY_LOCAL_SOURCE);
-
-      const unknown = await retrieve({
-        query: QUERY,
-        sourceIds: [faker.string.uuid()],
-      }).expect(403);
-      const local = await retrieve({
-        query: QUERY,
-        sourceIds: [privateOne.id],
-      }).expect(403);
-
-      expect(unknown.body).toEqual(local.body);
-    });
-
-    it('searches a named source of a public project', async () => {
-      const { source: shareable } = await seed(
+    it('answers an unknown project or source exactly like a private one', async () => {
+      const { project: publicProject } = await seed(
         'shareable',
         CANARY_SHAREABLE_SOURCE,
       );
-      await seed('shareable', CANARY_SHAREABLE_SOURCE);
+      const { project: privateProject } = await seed(
+        'local',
+        CANARY_LOCAL_SOURCE,
+      );
+
+      const bodies = [
+        await retrieve({ query: QUERY, projectId: privateProject.id }),
+        await retrieve({ query: QUERY, projectId: faker.string.uuid() }),
+        await retrieve({
+          query: QUERY,
+          projectId: publicProject.id,
+          sourceIds: [faker.string.uuid()],
+        }),
+      ].map((response) => {
+        expect(response.status).toBe(403);
+        return response.body;
+      });
+
+      expect(bodies[1]).toEqual(bodies[0]);
+      expect(bodies[2]).toEqual(bodies[0]);
+    });
+
+    it('searches a named source of a public project', async () => {
+      const { project, source: shareable } = await seed(
+        'shareable',
+        CANARY_SHAREABLE_SOURCE,
+      );
+      await seedSource(project.id, CANARY_SHAREABLE_SOURCE);
 
       const response = await retrieve({
         query: QUERY,
+        projectId: project.id,
         sourceIds: [shareable.id],
       }).expect(200);
 
@@ -237,20 +276,10 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       ).toEqual([shareable.id]);
     });
 
-    it('answers 404 for an unknown project and 400 for two scopes', async () => {
-      const { source: shareable } = await seed(
-        'shareable',
-        CANARY_SHAREABLE_SOURCE,
-      );
+    it('answers 400 for source ids without a project', async () => {
+      const { source } = await seed('shareable', CANARY_SHAREABLE_SOURCE);
 
-      await retrieve({ query: QUERY, projectId: faker.string.uuid() }).expect(
-        404,
-      );
-      await retrieve({
-        query: QUERY,
-        projectId: faker.string.uuid(),
-        sourceIds: [shareable.id],
-      }).expect(400);
+      await retrieve({ query: QUERY, sourceIds: [source.id] }).expect(400);
     });
 
     it('excludes a project on the next request after it is made private again', async () => {
@@ -267,9 +296,14 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
         .expect(200);
 
       const after = await retrieve({ query: QUERY }).expect(200);
-      expect(after.body).toEqual({ results: [], excludedSourceCount: 0 });
+      expect(after.body).toEqual({ results: [] });
       assertNotLeaked(after.body, CANARY_SHAREABLE_SOURCE);
-      await retrieve({ query: QUERY, sourceIds: [source.id] }).expect(403);
+      await retrieve({ query: QUERY, projectId: project.id }).expect(403);
+      await retrieve({
+        query: QUERY,
+        projectId: project.id,
+        sourceIds: [source.id],
+      }).expect(403);
     });
 
     it('returns evidence without scores, ranks, chunk ids, or disk paths', async () => {
@@ -283,6 +317,8 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
         'contentKind',
         'location',
         'locator',
+        'projectId',
+        'projectName',
         'relativePath',
         'sourceId',
         'sourceKind',
@@ -295,7 +331,10 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
 
     it('logs counts only', async () => {
       await seed('shareable', CANARY_SHAREABLE_SOURCE);
-      const { source: privateOne } = await seed('local', CANARY_LOCAL_SOURCE);
+      const { project: privateProject, source: privateOne } = await seed(
+        'local',
+        CANARY_LOCAL_SOURCE,
+      );
       const messages: unknown[] = [];
       for (const method of ['log', 'warn', 'error', 'debug'] as const) {
         jest
@@ -306,19 +345,18 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       await retrieve({ query: QUERY }).expect(200);
       await retrieve({
         query: QUERY,
-        sourceIds: [privateOne.id],
+        projectId: privateProject.id,
       }).expect(403);
       await api().get('/retrieve/scopes').expect(200);
 
-      expect(JSON.stringify(messages)).toContain(
-        'retrieve results=1 excluded=0',
-      );
+      expect(JSON.stringify(messages)).toContain('retrieve results=1');
       assertNotLeaked(
         messages,
         CANARY_LOCAL_SOURCE,
         CANARY_SHAREABLE_SOURCE,
         QUERY,
         privateOne.name,
+        privateProject.name,
       );
     });
   });
@@ -342,20 +380,16 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       const response = await api().get('/retrieve/scopes').expect(200);
       const body = response.body as RetrieveScopesResponse;
 
-      expect(body.sources.map((source) => source.id).sort()).toEqual(
+      expect(body.projects).toHaveLength(1);
+      const [listed] = body.projects;
+      expect(listed.id).toBe(publicProject.id);
+      expect(listed.name).toBe(publicProject.name);
+      expect(listed.sources.map((source) => source.id).sort()).toEqual(
         [shareableRepo.id, shareableDocs.id].sort(),
       );
-      expect(body.sources.find((s) => s.id === shareableDocs.id)?.kind).toBe(
+      expect(listed.sources.find((s) => s.id === shareableDocs.id)?.kind).toBe(
         'document_collection',
       );
-      expect(body.projects).toEqual([
-        {
-          id: publicProject.id,
-          name: publicProject.name,
-          shareableSourceCount: 2,
-          excludedSourceCount: 0,
-        },
-      ]);
       assertNotLeaked(
         body,
         privateOne.name,
@@ -373,7 +407,7 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
 
       const response = await api().get('/retrieve/scopes').expect(200);
 
-      expect(response.body).toEqual({ sources: [], projects: [] });
+      expect(response.body).toEqual({ projects: [] });
     });
 
     it('drops a project from the list once it is private again', async () => {
@@ -385,7 +419,7 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
 
       const response = await api().get('/retrieve/scopes').expect(200);
 
-      expect(response.body).toEqual({ sources: [], projects: [] });
+      expect(response.body).toEqual({ projects: [] });
     });
   });
 });

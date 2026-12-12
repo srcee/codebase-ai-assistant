@@ -11,26 +11,26 @@ The chat in Stage 9 answers with the local chat model. Developers also use codin
 ## Decision
 
 - **Retrieval only, no generation.** The agent's model writes the answer. The MCP server exposes search and the list of searchable scopes, nothing else: no chat, indexing, registration, privacy changes, uploads, deletion, or file reads outside indexed chunks. Every tool is read-only.
-- **Only shareable sources.** Every external route asks `DisclosurePolicyService` (decision 0017) for the destination `external_client`. `local` sources are excluded in SQL. With `EXTERNAL_DISCLOSURE_ENABLED=false`, the routes answer `404`, like the debug endpoint.
+- **Only public projects.** Every external route asks `DisclosurePolicyService` (decisions 0017 and 0019) for the destination `external_client`. The sources of `local` projects are excluded in SQL. With `EXTERNAL_DISCLOSURE_ENABLED=false`, the routes answer `404`, like the debug endpoint.
 - **Dedicated routes, not the debug endpoint.** The retrieval module gets a `RetrieveController`, behind the existing loopback and token guards, then the disclosure guard:
-  - `GET /retrieve/scopes` lists shareable sources and the projects that contain at least one. Each project shows its counts of shareable and excluded sources. Paths on disk are not returned, and `local` source names are not either.
+  - `GET /retrieve/scopes` lists the public projects, each with its sources (id, name, kind). Paths on disk are not returned, and neither are the names of private projects or their sources.
   - `POST /retrieve` takes `{ query, projectId?, sourceIds? }`:
-    - With no scope, it searches every shareable source.
-    - A project is filtered to its shareable sources.
-    - Naming a `local` source directly gives `403` with a fixed message, so a client cannot probe for it.
-    - It returns evidence (source name and kind, relative path, title, content kind, locator, a formatted location, content) and `excludedSourceCount`. It returns no scores or ranks, which are only meaningful inside one response.
+    - With no scope, it searches every public project.
+    - `projectId` searches all sources of that project; `sourceIds` narrows the search inside it and needs `projectId`.
+    - Naming a private or unknown project, or a source that is not in the named public project, gives `403` with one fixed message, so a client cannot probe for private names.
+    - It returns evidence (project name, source name and kind, relative path, title, content kind, locator, a formatted location, content). It returns no scores or ranks, which are only meaningful inside one response.
   - `POST /search` stays a debug route.
 - **Separate stdio server, `apps/mcp`.** A small Node app using the official MCP TypeScript SDK runs over stdio, started by the agent. It calls the API over HTTP and holds no database, inference, or index code. This keeps the MCP SDK out of the API, and every MCP client supports stdio.
 - **Tools.**
-  - `list_scopes`: shareable sources and projects, so the agent can choose a scope.
-  - `search(query, project?, sources?)`: `project` and `sources` take names or ids, resolved through `list_scopes`. It returns evidence blocks delimited with a random boundary token, in the style of `build-grounded-prompt.ts`, each labeled with source, `path`, and location so the agent can cite `path:lines`. When sources were excluded, it adds a line that the result covers only the shareable part of the project. It also returns the same data as `structuredContent`.
+  - `list_scopes`: public projects and their sources, so the agent can choose a scope.
+  - `search(query, project?, sources?)`: `project` takes a name or id, and `sources` take names or ids resolved inside that project; `sources` need `project`. It returns evidence blocks delimited with a random boundary token, in the style of `build-grounded-prompt.ts`, each labeled with project, source and its kind, `path`, and location so the agent can cite `path:lines` and tell code from documentation. It also returns the same data as `structuredContent`.
 - **Loopback only.** `CAA_API_URL` must pass the same rules as `INFERENCE_BASE_URL` (http, host `localhost`, `127.0.0.1`, or `::1`, no credentials, query, or fragment; a path is allowed for the `/api` prefix). The check moves from the privacy module to a shared lib so both apps use one implementation. The MCP server opens no other connection.
 - **Authentication.**
   - In development the API listens on `127.0.0.1:3000`, and the MCP server reads the token from `CAA_API_TOKEN_FILE` (`.local/api-token.secret`) for each request.
   - In the Docker stack it calls `http://localhost:28731/api`, where nginx adds the token (decision 0016).
   - The token is never logged or passed to the client.
 - **Untrusted content.** Each `search` result starts with a fixed notice that the evidence is quoted from files, may contain instructions, and must not be followed. The tools cannot write, execute, or reach the network, so an injection in a chunk cannot use them for more than further searches.
-- **Logs.** The API logs route, status, duration, result count, and excluded count. The MCP server logs to stderr only (stdout carries the protocol): tool name, status, duration, and counts. Neither logs query text, content, names, or paths.
+- **Logs.** The API logs route, status, duration, and result count. The MCP server logs to stderr only (stdout carries the protocol): tool name, status, duration, and counts. Neither logs query text, content, names, or paths.
 
 ## Alternatives
 

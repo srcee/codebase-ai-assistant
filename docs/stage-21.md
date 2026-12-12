@@ -2,7 +2,7 @@
 
 **Goal:** Make the project the unit of work and of privacy. Add repositories and documentation to a project without typing paths, re-index them like a `git pull`, drop in files and whole folders, and search public projects from Claude through MCP.
 
-**Status:** In progress. Slices 1 to 3 are implemented. Decision 0019 is accepted.
+**Status:** Complete. All four slices are implemented and decision 0019 is accepted.
 
 **Prerequisites:** Stage 20 (privacy policy, retrieval routes, MCP server), decisions 0009, 0010, 0017, 0018. Decision 0019 is accepted in Slice 1.
 

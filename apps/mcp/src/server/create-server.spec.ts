@@ -10,15 +10,12 @@ import {
   CANARY_LOCAL_SOURCE,
   CANARY_SHAREABLE_SOURCE,
   faker,
+  retrievedEvidenceFactory,
+  retrieveScopeProjectFactory,
+  retrieveScopeSourceFactory,
 } from '@codebase-ai/shared-testing';
 import { ToolError } from '../errors/tool-error';
 import { createServer } from './create-server';
-
-const source = (name: string) => ({
-  id: faker.string.uuid(),
-  name,
-  kind: 'code_repository' as const,
-});
 
 const text = (result: CallToolResult): string =>
   result.content
@@ -31,34 +28,28 @@ describe('createServer', () => {
   let client: Client;
   let stderr: jest.SpyInstance;
 
-  const scopes: RetrieveScopesResponse = {
-    sources: [source('billing-api'), source('orders-api')],
-    projects: [
-      {
-        id: faker.string.uuid(),
-        name: 'Billing',
-        shareableSourceCount: 1,
-        excludedSourceCount: 1,
-      },
-    ],
-  };
+  const billingApi = retrieveScopeSourceFactory.build({ name: 'billing-api' });
+  const ordersApi = retrieveScopeSourceFactory.build({ name: 'orders-api' });
+  const billing = retrieveScopeProjectFactory.build({
+    name: 'Billing',
+    sources: [billingApi, ordersApi],
+  });
+  const scopes: RetrieveScopesResponse = { projects: [billing] };
   const answer = (
     overrides: Partial<RetrieveResponse> = {},
   ): RetrieveResponse => ({
     results: [
-      {
-        sourceId: scopes.sources[0].id,
+      retrievedEvidenceFactory.build({
+        projectId: billing.id,
+        projectName: billing.name,
+        sourceId: billingApi.id,
         sourceName: 'billing-api',
-        sourceKind: 'code_repository',
         relativePath: 'src/invoice.ts',
-        title: null,
-        contentKind: 'code',
         locator: { kind: 'lines', startLine: 1, endLine: 4 },
         location: 'L1-L4',
         content: `const note = '${CANARY_SHAREABLE_SOURCE}';`,
-      },
+      }),
     ],
-    excludedSourceCount: 0,
     ...overrides,
   });
   const call = (name: string, args: Record<string, unknown> = {}) =>
@@ -104,6 +95,7 @@ describe('createServer', () => {
     it('returns the scopes as text and structured content', async () => {
       const result = await call('list_scopes');
 
+      expect(text(result)).toContain('Billing');
       expect(text(result)).toContain('billing-api');
       expect(result.structuredContent).toEqual(scopes);
       expect(result.isError).toBeUndefined();
@@ -111,11 +103,12 @@ describe('createServer', () => {
   });
 
   describe('search', () => {
-    it('searches every public source when no scope is given', async () => {
+    it('searches every public project when no scope is given', async () => {
       const result = await call('search', { query: 'invoice' });
 
       expect(retrieve).toHaveBeenCalledWith({ query: 'invoice' });
       expect(getScopes).not.toHaveBeenCalled();
+      expect(text(result)).toContain('project: Billing');
       expect(text(result)).toContain('path: src/invoice.ts');
       expect(text(result)).toContain('location: L1-L4');
       expect(text(result)).toContain(CANARY_SHAREABLE_SOURCE);
@@ -131,33 +124,37 @@ describe('createServer', () => {
       });
     });
 
-    it('resolves source names to ids', async () => {
+    it('resolves source names to ids inside the project', async () => {
       await call('search', {
         query: 'invoice',
-        sources: ['Billing-API', scopes.sources[1].id],
+        project: 'Billing',
+        sources: ['Billing-API', ordersApi.id],
       });
 
       expect(retrieve).toHaveBeenCalledWith({
         query: 'invoice',
-        sourceIds: [scopes.sources[0].id, scopes.sources[1].id],
+        projectId: billing.id,
+        sourceIds: [billingApi.id, ordersApi.id],
       });
     });
 
-    it('reports a partial scope', async () => {
-      retrieve.mockResolvedValue(answer({ excludedSourceCount: 2 }));
-
-      const result = await call('search', { query: 'invoice' });
-
-      expect(text(result)).toContain(
-        'Partial scope: 2 requested sources were left out',
-      );
-      expect(result.structuredContent).toMatchObject({
-        excludedSourceCount: 2,
+    it('asks for the project when sources are named without one', async () => {
+      const result = await call('search', {
+        query: 'x',
+        sources: ['billing-api'],
       });
+
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('Name the project');
+      expect(retrieve).not.toHaveBeenCalled();
     });
 
     it('reports an unknown name without searching', async () => {
-      const result = await call('search', { query: 'x', sources: ['nope'] });
+      const result = await call('search', {
+        query: 'x',
+        project: 'Billing',
+        sources: ['nope'],
+      });
 
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('Call list_scopes');
@@ -165,24 +162,14 @@ describe('createServer', () => {
     });
 
     it('lists the candidates of an ambiguous name', async () => {
-      const twin = source('billing-api');
+      const twin = retrieveScopeSourceFactory.build({
+        name: 'billing-api',
+        kind: 'document_collection',
+      });
       getScopes.mockResolvedValue({
-        ...scopes,
-        sources: [...scopes.sources, twin],
+        projects: [{ ...billing, sources: [billingApi, twin] }],
       });
 
-      const result = await call('search', {
-        query: 'x',
-        sources: ['billing-api'],
-      });
-
-      expect(result.isError).toBe(true);
-      expect(text(result)).toContain('ambiguous');
-      expect(text(result)).toContain(twin.id);
-      expect(text(result)).toContain(scopes.sources[0].id);
-    });
-
-    it('rejects a project and sources together', async () => {
       const result = await call('search', {
         query: 'x',
         project: 'Billing',
@@ -190,8 +177,9 @@ describe('createServer', () => {
       });
 
       expect(result.isError).toBe(true);
-      expect(text(result)).toContain('either project or sources');
-      expect(retrieve).not.toHaveBeenCalled();
+      expect(text(result)).toContain('ambiguous');
+      expect(text(result)).toContain(twin.id);
+      expect(text(result)).toContain(billingApi.id);
     });
 
     it.each([
@@ -235,17 +223,21 @@ describe('createServer', () => {
     it('hold the tool, status, duration, and counts, and nothing else', async () => {
       const query = `secret question ${faker.string.alphanumeric(8)}`;
 
-      await call('search', { query, sources: ['billing-api'] });
+      await call('search', {
+        query,
+        project: 'Billing',
+        sources: ['billing-api'],
+      });
       await call('list_scopes');
-      await call('search', { query, sources: ['nope'] });
+      await call('search', { query, project: 'nope' });
 
       const lines = logged().trim().split('\n');
       expect(lines).toEqual([
         expect.stringMatching(
-          /^tool=search status=ok duration=\d+ms results=1 excluded=0$/,
+          /^tool=search status=ok duration=\d+ms results=1$/,
         ),
         expect.stringMatching(
-          /^tool=list_scopes status=ok duration=\d+ms sources=2 projects=1$/,
+          /^tool=list_scopes status=ok duration=\d+ms projects=1 sources=2$/,
         ),
         expect.stringMatching(/^tool=search status=error duration=\d+ms$/),
       ]);
