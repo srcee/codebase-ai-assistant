@@ -59,6 +59,25 @@ export class CodebasesService {
     return toCodebaseResponse(row, resolved.relativePath);
   }
 
+  /** Files are uploaded afterwards; their originals live in DATA_DIR. */
+  async registerUpload(
+    projectId: string,
+    name: string,
+  ): Promise<CodebaseResponse> {
+    await requireProject(this.database, projectId);
+    const [row] = await this.database.db
+      .insert(sources)
+      .values({
+        projectId,
+        name,
+        kind: 'code_repository',
+        origin: 'upload',
+      })
+      .returning();
+    this.logger.log(`Upload codebase registered id=${row.id}`);
+    return toCodebaseResponse(row, null);
+  }
+
   async list(): Promise<CodebaseResponse[]> {
     const [rows, roots] = await Promise.all([
       this.database.db

@@ -16,11 +16,13 @@ import type {
   UploadDocumentsResponse,
 } from '@codebase-ai/contracts';
 import { PageQueryDto } from '../../chat/dto/page-query.dto';
+import { CompleteUploadQueryDto } from '../dto/complete-upload-query.dto';
 import { DocumentUploadsService } from '../services/document-uploads.service';
 import type { UploadRequest } from '../types/upload-request';
 
-@Controller('document-collections/:id/documents')
-export class CollectionDocumentsController {
+/** Files of an uploaded source, code or documentation. */
+@Controller('sources/:id/files')
+export class SourceFilesController {
   constructor(private readonly uploads: DocumentUploadsService) {}
 
   @Get()
@@ -31,21 +33,22 @@ export class CollectionDocumentsController {
     return this.uploads.list(id, query);
   }
 
-  /** multipart/form-data: a `path` field before each `file` part. */
+  /** multipart/form-data: a `path` field before each `file` part. `?complete=true` on the last batch starts one index job. */
   @Post()
   upload(
     @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: CompleteUploadQueryDto,
     @Req() request: UploadRequest,
   ): Promise<UploadDocumentsResponse> {
-    return this.uploads.upload(id, request);
+    return this.uploads.upload(id, request, query.complete === 'true');
   }
 
-  @Delete(':documentId')
+  @Delete(':fileId')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
     @Param('id', ParseUUIDPipe) id: string,
-    @Param('documentId', ParseUUIDPipe) documentId: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
   ): Promise<void> {
-    return this.uploads.remove(id, documentId);
+    return this.uploads.remove(id, fileId);
   }
 }

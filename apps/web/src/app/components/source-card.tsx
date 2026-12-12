@@ -1,4 +1,8 @@
-import type { SourceOrigin, SourceStatus } from '@codebase-ai/contracts';
+import type {
+  SourceOrigin,
+  SourceStatus,
+  UploadLimits,
+} from '@codebase-ai/contracts';
 import {
   Alert,
   Badge,
@@ -23,7 +27,7 @@ import { useIndexJob } from '../hooks/use-index-job';
 import type { SourceRef } from '../types/source-ref';
 import { sourcePath } from '../utils/source-paths';
 import { ChangesBadge } from './changes-badge';
-import { CollectionDocuments } from './collection-documents';
+import { SourceFiles } from './source-files';
 import { ConfirmButton } from './confirm-button';
 import { IndexJobStatus } from './index-job-status';
 import classes from './source-card.module.css';
@@ -43,6 +47,7 @@ interface SourceCardProps {
   relativePath: string | null;
   status: SourceStatus;
   origin: SourceOrigin;
+  uploadLimits: UploadLimits;
   /** Changes when a job was started from outside the card, so it reads the latest job again. */
   refreshSignal?: number;
   onChanged: () => void;
@@ -55,6 +60,7 @@ export function SourceCard({
   relativePath,
   status,
   origin,
+  uploadLimits,
   refreshSignal,
   onChanged,
   onDeleted,
@@ -154,9 +160,15 @@ export function SourceCard({
       </Card.Section>
       {origin === 'upload' && (
         <Card.Section withBorder inheritPadding py="sm">
-          <CollectionDocuments
-            collectionId={source.id}
-            collectionName={name}
+          <SourceFiles
+            sourceId={source.id}
+            sourceName={name}
+            kind={
+              source.kind === 'codebase'
+                ? 'code_repository'
+                : 'document_collection'
+            }
+            limits={uploadLimits}
             syncing={job.active}
             onChanged={() => void job.refresh()}
           />

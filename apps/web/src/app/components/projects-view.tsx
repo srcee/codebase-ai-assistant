@@ -2,6 +2,7 @@ import type {
   CodebaseResponse,
   DocumentCollectionResponse,
   ProjectResponse,
+  UploadLimits,
 } from '@codebase-ai/contracts';
 import {
   Alert,
@@ -24,6 +25,7 @@ interface ProjectsViewProps {
   collections: DocumentCollectionResponse[];
   /** Null while the setting is loading. */
   sharingEnabled: boolean | null;
+  uploadLimits: UploadLimits;
   onChanged: () => void;
   onDeleted: (id: string) => void;
 }
@@ -87,6 +89,7 @@ export function ProjectsView({
   codebases,
   collections,
   sharingEnabled,
+  uploadLimits,
   onChanged,
   onDeleted,
 }: ProjectsViewProps) {
@@ -115,6 +118,7 @@ export function ProjectsView({
               (collection) => collection.projectId === project.id,
             )}
             sharingEnabled={sharingEnabled}
+            uploadLimits={uploadLimits}
             onChanged={onChanged}
             onDeleted={onDeleted}
           />

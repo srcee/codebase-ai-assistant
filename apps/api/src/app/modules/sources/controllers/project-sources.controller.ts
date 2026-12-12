@@ -11,19 +11,19 @@ import type {
   CodebaseResponse,
   DocumentCollectionResponse,
 } from '@codebase-ai/contracts';
-import { AddLinkedSourceDto } from '../dto/add-linked-source.dto';
-import { LinkedSourcesService } from '../services/linked-sources.service';
+import { AddSourceDto } from '../dto/add-source.dto';
+import { ProjectSourcesService } from '../services/project-sources.service';
 
 @Controller('projects/:id/sources')
 export class ProjectSourcesController {
-  constructor(private readonly linked: LinkedSourcesService) {}
+  constructor(private readonly linked: ProjectSourcesService) {}
 
-  /** Links a folder picked in the folder browser; the response carries the path relative to its root. */
+  /** Links a folder picked in the folder browser, or creates an empty upload source; the response carries the path relative to its root. */
   @Post()
   @HttpCode(HttpStatus.CREATED)
   add(
     @Param('id', ParseUUIDPipe) projectId: string,
-    @Body() body: AddLinkedSourceDto,
+    @Body() body: AddSourceDto,
   ): Promise<CodebaseResponse | DocumentCollectionResponse> {
     return this.linked.add(projectId, body);
   }

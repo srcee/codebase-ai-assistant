@@ -13,6 +13,11 @@ import { FileDiscoveryService } from './services/file-discovery.service';
     FileDiscoveryService,
     ChunkingService,
   ],
-  exports: [DirectoryWalkerService, FileDiscoveryService, ChunkingService],
+  exports: [
+    DirectoryWalkerService,
+    ExclusionPolicyService,
+    FileDiscoveryService,
+    ChunkingService,
+  ],
 })
 export class IngestionModule {}

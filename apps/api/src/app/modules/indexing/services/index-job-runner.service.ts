@@ -8,6 +8,7 @@ import {
 import type { IndexJobResponse, SourceKind } from '@codebase-ai/contracts';
 import { APP_CONFIG, type AppConfig } from '@codebase-ai/server-config';
 import { CollectionDiscoveryService } from '../../document-ingestion/services/collection-discovery.service';
+import { UploadCodeDiscoveryService } from '../../document-ingestion/services/upload-code-discovery.service';
 import { EmbeddingsService } from '../../embeddings/services/embeddings.service';
 import { FileDiscoveryService } from '../../ingestion/services/file-discovery.service';
 import type { SkippedEntry } from '../../ingestion/types/discovery-entry';
@@ -73,6 +74,7 @@ export class IndexJobRunnerService implements BeforeApplicationShutdown {
     private readonly documents: DocumentIndexerService,
     private readonly discovery: FileDiscoveryService,
     private readonly documentDiscovery: CollectionDiscoveryService,
+    private readonly uploadedCode: UploadCodeDiscoveryService,
     private readonly embeddings: EmbeddingsService,
   ) {}
 
@@ -204,8 +206,10 @@ export class IndexJobRunnerService implements BeforeApplicationShutdown {
       this.files.recordSkipped(context, entry);
     return source.kind === 'code_repository'
       ? workItems(
-          // The sources CHECK guarantees a path for repositories.
-          this.discovery.discover(source.canonicalPath ?? ''),
+          // Uploaded code is read from the content store, linked code from its folder.
+          source.origin === 'upload'
+            ? this.uploadedCode.discover(source.id)
+            : this.discovery.discover(source.canonicalPath ?? ''),
           (file) => this.files.indexFile(context, file),
           recordSkipped,
         )

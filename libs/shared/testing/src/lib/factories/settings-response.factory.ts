@@ -8,5 +8,12 @@ class SettingsResponseFactory extends Factory<SettingsResponse> {
 }
 
 export const settingsResponseFactory = SettingsResponseFactory.define(
-  (): SettingsResponse => ({ externalDisclosureEnabled: false }),
+  (): SettingsResponse => ({
+    externalDisclosureEnabled: false,
+    uploadLimits: {
+      maxFilesPerBatch: 100,
+      maxDocumentBytes: 10 * 1024 * 1024,
+      maxCodeFileBytes: 1024 * 1024,
+    },
+  }),
 );

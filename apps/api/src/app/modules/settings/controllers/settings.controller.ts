@@ -10,6 +10,11 @@ export class SettingsController {
   get(): SettingsResponse {
     return {
       externalDisclosureEnabled: this.config.privacy.externalDisclosureEnabled,
+      uploadLimits: {
+        maxFilesPerBatch: this.config.documents.uploadMaxFiles,
+        maxDocumentBytes: this.config.documents.maxBytes,
+        maxCodeFileBytes: this.config.ingestion.maxFileBytes,
+      },
     };
   }
 }

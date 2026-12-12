@@ -2,6 +2,7 @@ import type {
   CodebaseResponse,
   DocumentCollectionResponse,
   ProjectResponse,
+  UploadLimits,
   ProjectSyncResponse,
 } from '@codebase-ai/contracts';
 import {
@@ -22,7 +23,7 @@ import {
 } from '@tabler/icons-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { deleteResource, errorMessage, sendJson } from '../api/http';
-import { AddUploadCollectionForm } from './add-upload-collection-form';
+import { AddUploadSourceForm } from './add-upload-source-form';
 import { ConfirmButton } from './confirm-button';
 import { FolderPicker } from './folder-picker';
 import { PrivacyBadge } from './privacy-badge';
@@ -36,6 +37,7 @@ interface ProjectCardProps {
   collections: DocumentCollectionResponse[];
   /** Null while the setting is loading. */
   sharingEnabled: boolean | null;
+  uploadLimits: UploadLimits;
   onChanged: () => void;
   onDeleted: (id: string) => void;
 }
@@ -45,6 +47,7 @@ export function ProjectCard({
   codebases,
   collections,
   sharingEnabled,
+  uploadLimits,
   onChanged,
   onDeleted,
 }: ProjectCardProps) {
@@ -201,6 +204,7 @@ export function ProjectCard({
               relativePath={codebase.relativePath}
               status={codebase.status}
               origin={codebase.origin}
+              uploadLimits={uploadLimits}
               refreshSignal={reindexTick}
               onChanged={onChanged}
               onDeleted={onChanged}
@@ -220,6 +224,7 @@ export function ProjectCard({
               relativePath={collection.relativePath}
               status={collection.status}
               origin={collection.origin}
+              uploadLimits={uploadLimits}
               refreshSignal={reindexTick}
               onChanged={onChanged}
               onDeleted={onChanged}
@@ -237,7 +242,7 @@ export function ProjectCard({
               Add folder
             </Button>
           </Group>
-          <AddUploadCollectionForm projectId={project.id} onAdded={onChanged} />
+          <AddUploadSourceForm projectId={project.id} onAdded={onChanged} />
         </Stack>
       </Stack>
       <FolderPicker
