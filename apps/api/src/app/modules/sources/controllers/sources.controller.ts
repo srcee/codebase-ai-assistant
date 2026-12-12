@@ -15,12 +15,12 @@ import type {
 } from '@codebase-ai/contracts';
 import { IndexJobRunnerService } from '../../indexing/services/index-job-runner.service';
 import { RelinkSourceDto } from '../dto/relink-source.dto';
-import { LinkedSourcesService } from '../services/linked-sources.service';
+import { ProjectSourcesService } from '../services/project-sources.service';
 
 @Controller('sources/:id')
 export class SourcesController {
   constructor(
-    private readonly linked: LinkedSourcesService,
+    private readonly linked: ProjectSourcesService,
     private readonly runner: IndexJobRunnerService,
   ) {}
 

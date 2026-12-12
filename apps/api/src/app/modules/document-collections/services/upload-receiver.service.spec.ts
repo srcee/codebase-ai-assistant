@@ -10,6 +10,7 @@ import {
 } from '@codebase-ai/server-testing';
 import { faker } from '@codebase-ai/shared-testing';
 import { BlobStoreService } from '../../document-ingestion/services/blob-store.service';
+import { ExclusionPolicyService } from '../../ingestion/services/exclusion-policy.service';
 import type { UploadRequest } from '../types/upload-request';
 import { UploadReceiverService } from './upload-receiver.service';
 
@@ -41,11 +42,13 @@ describe('UploadReceiverService', () => {
     const config = testConfig({
       DATA_DIR: box.path,
       DOCUMENT_MAX_BYTES: '1024',
+      INGEST_MAX_FILE_BYTES: '2048',
       UPLOAD_MAX_FILES: '2',
     });
     receiver = new UploadReceiverService(
       config,
       new BlobStoreService(config, {} as DatabaseService),
+      new ExclusionPolicyService(config),
     );
   });
 
@@ -61,6 +64,7 @@ describe('UploadReceiverService', () => {
           file('file', 'key') +
           end,
       ),
+      'document_collection',
     );
     expect(parts).toEqual([
       expect.objectContaining({
@@ -101,9 +105,9 @@ describe('UploadReceiverService', () => {
       ),
     ],
   ])('rejects %s with 400', async (_label, body) => {
-    await expect(receiver.receive(body)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      receiver.receive(body, 'document_collection'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(tempFiles()).toEqual([]);
   });
 
@@ -111,9 +115,9 @@ describe('UploadReceiverService', () => {
     const body = ['a', 'b', 'c']
       .map((name) => field('path', `${name}.md`) + file('file', name))
       .join('');
-    await expect(receiver.receive(request(body + end))).rejects.toBeInstanceOf(
-      PayloadTooLargeException,
-    );
+    await expect(
+      receiver.receive(request(body + end), 'document_collection'),
+    ).rejects.toBeInstanceOf(PayloadTooLargeException);
     expect(tempFiles()).toEqual([]);
   });
 
@@ -122,9 +126,91 @@ describe('UploadReceiverService', () => {
       field('path', 'a.md') +
       `--${BOUNDARY}\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\n` +
       faker.lorem.paragraph();
-    await expect(receiver.receive(request(truncated))).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      receiver.receive(request(truncated), 'document_collection'),
+    ).rejects.toBeInstanceOf(BadRequestException);
     expect(tempFiles()).toEqual([]);
+  });
+
+  describe('for a code repository', () => {
+    let code: UploadReceiverService;
+
+    beforeEach(() => {
+      const config = testConfig({
+        DATA_DIR: box.path,
+        INGEST_MAX_FILE_BYTES: '2048',
+        UPLOAD_MAX_FILES: '10',
+      });
+      code = new UploadReceiverService(
+        config,
+        new BlobStoreService(config, {} as DatabaseService),
+        new ExclusionPolicyService(config),
+      );
+    });
+
+    const receiveCode = (body: string) =>
+      code.receive(request(body + end), 'code_repository');
+
+    it('keeps source files as text and skips what a linked folder would skip', async () => {
+      const content = 'export const answer = 42;\n';
+      const parts = await receiveCode(
+        field('path', 'src/answer.ts') +
+          file('file', content) +
+          field('path', 'node_modules/left-pad/index.js') +
+          file('file', 'x') +
+          field('path', 'dist/main.js') +
+          file('file', 'x') +
+          field('path', '.git/config') +
+          file('file', 'x') +
+          field('path', '.env') +
+          file('file', 'TOKEN=x') +
+          field('path', 'data.xyz') +
+          file('file', 'x'),
+      );
+
+      expect(parts).toEqual([
+        expect.objectContaining({
+          kind: 'received',
+          logicalPath: 'src/answer.ts',
+          mediaType: 'text/plain',
+          blob: expect.objectContaining({ sizeBytes: content.length }),
+        }),
+        {
+          kind: 'skipped',
+          logicalPath: 'node_modules/left-pad/index.js',
+          reason: 'excluded-path',
+        },
+        {
+          kind: 'skipped',
+          logicalPath: 'dist/main.js',
+          reason: 'excluded-path',
+        },
+        {
+          kind: 'skipped',
+          logicalPath: '.git/config',
+          reason: 'excluded-path',
+        },
+        { kind: 'skipped', logicalPath: '.env', reason: 'secret-filename' },
+        {
+          kind: 'skipped',
+          logicalPath: 'data.xyz',
+          reason: 'unsupported-extension',
+        },
+      ]);
+      await receiver.discard(parts);
+      expect(tempFiles()).toEqual([]);
+    });
+
+    it('skips a file over the code size limit', async () => {
+      const parts = await receiver.receive(
+        request(field('path', 'big.ts') + file('file', 'x'.repeat(2049)) + end),
+        'code_repository',
+      );
+
+      expect(parts).toEqual([
+        { kind: 'skipped', logicalPath: 'big.ts', reason: 'too-large' },
+      ]);
+      expect(tempFiles()).toEqual([]);
+    });
   });
 });

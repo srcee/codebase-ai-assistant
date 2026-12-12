@@ -14,6 +14,7 @@ import {
   faker,
   indexJobResponseFactory,
   projectResponseFactory,
+  settingsResponseFactory,
 } from '@codebase-ai/shared-testing';
 import { json, mockApi } from '../testing/mock-api';
 import { render } from '../testing/render';
@@ -390,28 +391,50 @@ describe('Projects view', () => {
       });
     });
 
-    it('adds an upload collection to the project', async () => {
+    it('adds an upload source of the chosen kind to the project', async () => {
       const fetchMock = await openProjects(
         projectRoutes({
-          'POST /document-collections': (init) =>
+          [`POST /projects/${project.id}/sources`]: (init) =>
             json(201, {
-              ...documentCollectionResponseFactory.build(),
+              ...codebaseResponseFactory.build({ projectId: project.id }),
               ...JSON.parse(String(init?.body)),
             }),
         }),
       );
       const form = await screen.findByRole('form', {
-        name: 'Add an upload collection',
+        name: 'Add an upload source',
       });
 
-      fireEvent.change(within(form).getByLabelText('Collection name'), {
+      fireEvent.change(within(form).getByLabelText('Upload source name'), {
         target: { value: ' Uploads ' },
       });
-      fireEvent.click(within(form).getByRole('button'));
+      fireEvent.click(
+        within(form).getByRole('button', { name: 'Add upload source' }),
+      );
       await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(1));
+      await vi.waitFor(() =>
+        expect(
+          (
+            within(form).getByLabelText(
+              'Upload source name',
+            ) as HTMLInputElement
+          ).value,
+        ).toBe(''),
+      );
+      fireEvent.click(
+        within(form).getByRole('radio', { name: 'Documentation' }),
+      );
+      fireEvent.change(within(form).getByLabelText('Upload source name'), {
+        target: { value: 'Specs' },
+      });
+      fireEvent.click(
+        within(form).getByRole('button', { name: 'Add upload source' }),
+      );
+      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(2));
 
       expect(bodies(fetchMock, 'POST')).toEqual([
-        { projectId: project.id, name: 'Uploads', origin: 'upload' },
+        { kind: 'code_repository', origin: 'upload', name: 'Uploads' },
+        { kind: 'document_collection', origin: 'upload', name: 'Specs' },
       ]);
     });
 
@@ -636,6 +659,7 @@ describe('Projects view', () => {
         origin: 'upload',
       });
     const base = `/document-collections/${collection.id}`;
+    const files = `/sources/${collection.id}/files`;
     const routes = (extra: Routes): Routes =>
       projectRoutes({
         'GET /document-collections': () => json(200, [collection]),
@@ -662,12 +686,12 @@ describe('Projects view', () => {
       };
       const fetchMock = await openProjects(
         routes({
-          [`GET ${base}/documents`]: () =>
+          [`GET ${files}`]: () =>
             json(200, {
               items: uploaded ? [kept, stored] : [kept],
               nextCursor: null,
             }),
-          [`POST ${base}/documents`]: () => {
+          [`POST ${files}`]: () => {
             uploaded = true;
             return json(201, response);
           },
@@ -692,14 +716,12 @@ describe('Projects view', () => {
       const message = faker.lorem.sentence();
       await openProjects(
         routes({
-          [`GET ${base}/documents`]: () =>
-            json(200, { items: [], nextCursor: null }),
-          [`POST ${base}/documents`]: () =>
-            json(413, { statusCode: 413, message }),
+          [`GET ${files}`]: () => json(200, { items: [], nextCursor: null }),
+          [`POST ${files}`]: () => json(413, { statusCode: 413, message }),
         }),
       );
       const uploads = await card(collection.name);
-      await within(uploads).findByText('No documents yet.');
+      await within(uploads).findByText('No files yet.');
 
       choose([new File(['x'], 'a.md')]);
 
@@ -712,17 +734,16 @@ describe('Projects view', () => {
       const [first, second] = documentSummaryFactory.buildList(2);
       const fetchMock = await openProjects(
         routes({
-          [`GET ${base}/documents`]: (_init, url) =>
+          [`GET ${files}`]: (_init, url) =>
             url.includes('cursor=')
               ? json(200, { items: [second], nextCursor: null })
               : json(200, { items: [first], nextCursor: 'next' }),
-          [`DELETE ${base}/documents/*`]: () =>
-            new Response(null, { status: 204 }),
+          [`DELETE ${files}/*`]: () => new Response(null, { status: 204 }),
         }),
       );
       const uploads = await card(collection.name);
       fireEvent.click(
-        await within(uploads).findByRole('button', { name: 'More documents' }),
+        await within(uploads).findByRole('button', { name: 'More files' }),
       );
       await within(uploads).findByText(second.logicalPath);
 
@@ -742,8 +763,207 @@ describe('Projects view', () => {
         expect(within(uploads).queryByText(first.logicalPath)).toBeNull(),
       );
       expect(calls(fetchMock, 'DELETE').map(({ url }) => url)).toEqual([
-        `/api${base}/documents/${first.id}`,
+        `/api${files}/${first.id}`,
       ]);
+    });
+  });
+
+  describe('uploading code and folders', () => {
+    const code = codebaseResponseFactory.build({
+      projectId: project.id,
+      origin: 'upload',
+      relativePath: null,
+    });
+    const files = `/sources/${code.id}/files`;
+    const outcome = (
+      stored = 1,
+      job: UploadDocumentsResponse['job'] = null,
+    ): UploadDocumentsResponse => ({
+      stored: documentSummaryFactory.buildList(stored),
+      unchanged: [],
+      skipped: [],
+      job,
+    });
+    const routes = (extra: Routes, maxFilesPerBatch = 100): Routes =>
+      projectRoutes({
+        'GET /settings': () =>
+          json(
+            200,
+            settingsResponseFactory.build({
+              uploadLimits: {
+                maxFilesPerBatch,
+                maxDocumentBytes: 1024,
+                maxCodeFileBytes: 10,
+              },
+            }),
+          ),
+        'GET /codebases': () => json(200, [code]),
+        [`GET /codebases/${code.id}/index-jobs/latest`]: noJob,
+        [`GET ${files}`]: () => json(200, { items: [], nextCursor: null }),
+        ...extra,
+      });
+    const folderInput = () =>
+      screen.getByLabelText(`Upload folder to ${code.name}`);
+    const queries = (fetchMock: ReturnType<typeof mockApi>) =>
+      calls(fetchMock, 'POST').map(({ url }) => url.split('?')[1]);
+    const paths = (fetchMock: ReturnType<typeof mockApi>) =>
+      calls(fetchMock, 'POST').map(({ init }) =>
+        (init?.body as FormData).getAll('path'),
+      );
+    const file = (content: string, name: string, relativePath = '') => {
+      const picked = new File([content], name);
+      if (relativePath) {
+        Object.defineProperty(picked, 'webkitRelativePath', {
+          value: relativePath,
+        });
+      }
+      return picked;
+    };
+
+    it('shows the upload controls of a code upload source', async () => {
+      await openProjects(routes({}));
+      const source = await card(code.name);
+
+      expect(within(source).getByText('uploaded')).toBeTruthy();
+      expect(within(source).getByText('Upload files')).toBeTruthy();
+      expect(within(source).getByText('Upload folder')).toBeTruthy();
+      expect(await within(source).findByText('No files yet.')).toBeTruthy();
+    });
+
+    it('sends a picked folder with its relative paths and skips what the server would skip, showing it', async () => {
+      const fetchMock = await openProjects(
+        routes({ [`POST ${files}`]: () => json(201, outcome(1)) }),
+      );
+      const source = await card(code.name);
+      await within(source).findByText('No files yet.');
+
+      fireEvent.change(folderInput(), {
+        target: {
+          files: [
+            file('ok', 'a.ts', 'app/src/a.ts'),
+            file('x', 'index.js', 'app/node_modules/pkg/index.js'),
+            file('x', '.config', 'app/.git/config'),
+            file('x'.repeat(11), 'big.ts', 'app/src/big.ts'),
+          ],
+        },
+      });
+
+      const status = await within(source).findByRole('status');
+      expect(paths(fetchMock)).toEqual([['app/src/a.ts']]);
+      const skipped = within(status).getByRole('list', {
+        name: 'Skipped in the browser',
+      });
+      expect(skipped.textContent).toContain('app/node_modules/pkg/index.js');
+      expect(skipped.textContent).toContain('app/.git/config');
+      expect(skipped.textContent).toContain(
+        'app/src/big.ts: larger than the size limit',
+      );
+      expect(status.textContent).toContain('Stored 1, unchanged 0, skipped 3.');
+    });
+
+    it('sends the files in batches and asks for the index job only on the last one', async () => {
+      const job = indexJobResponseFactory.build({ sourceId: code.id });
+      let call = 0;
+      const fetchMock = await openProjects(
+        routes(
+          {
+            [`POST ${files}`]: () =>
+              json(201, outcome(2, ++call === 3 ? job : null)),
+          },
+          2,
+        ),
+      );
+      const source = await card(code.name);
+      await within(source).findByText('No files yet.');
+
+      fireEvent.change(folderInput(), {
+        target: {
+          files: ['a', 'b', 'c', 'd', 'e'].map((name) =>
+            file('x', `${name}.ts`, `src/${name}.ts`),
+          ),
+        },
+      });
+
+      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(3));
+      expect(queries(fetchMock)).toEqual([
+        'complete=false',
+        'complete=false',
+        'complete=true',
+      ]);
+      expect(paths(fetchMock).map((batch) => batch.length)).toEqual([2, 2, 1]);
+      const status = await within(source).findByRole('status');
+      expect(status.textContent).toContain('Stored 6, unchanged 0, skipped 0.');
+    });
+
+    it('reads a dropped folder, leaving out excluded folders without reading them', async () => {
+      const fetchMock = await openProjects(
+        routes({ [`POST ${files}`]: () => json(201, outcome(2)) }),
+      );
+      const source = await card(code.name);
+      await within(source).findByText('No files yet.');
+      const fileEntry = (name: string) => ({
+        isFile: true,
+        isDirectory: false,
+        name,
+        file: (success: (picked: File) => void) =>
+          success(new File(['x'], name)),
+      });
+      const directory = (name: string, children: object[]) => {
+        let read = false;
+        return {
+          isFile: false,
+          isDirectory: true,
+          name,
+          createReader: () => ({
+            readEntries: (success: (entries: object[]) => void) => {
+              success(read ? [] : children);
+              read = true;
+            },
+          }),
+        };
+      };
+      const dropped = directory('app', [
+        directory('src', [fileEntry('a.ts'), fileEntry('b.ts')]),
+        directory('node_modules', [fileEntry('never-read.js')]),
+      ]);
+
+      fireEvent.drop(within(source).getByText('Drop files or folders here'), {
+        dataTransfer: {
+          files: [],
+          items: [{ kind: 'file', webkitGetAsEntry: () => dropped }],
+        },
+      });
+
+      const status = await within(source).findByRole('status');
+      expect(paths(fetchMock)).toEqual([['app/src/a.ts', 'app/src/b.ts']]);
+      expect(status.textContent).toContain('app/node_modules');
+      expect(status.textContent).not.toContain('never-read');
+    });
+
+    it('shows the batch that failed and the API message', async () => {
+      const message = faker.lorem.sentence();
+      let call = 0;
+      await openProjects(
+        routes(
+          {
+            [`POST ${files}`]: () =>
+              ++call === 2 ? json(409, { message }) : json(201, outcome(1)),
+          },
+          1,
+        ),
+      );
+      const source = await card(code.name);
+      await within(source).findByText('No files yet.');
+
+      fireEvent.change(folderInput(), {
+        target: {
+          files: [file('x', 'a.ts', 'a.ts'), file('x', 'b.ts', 'b.ts')],
+        },
+      });
+
+      expect((await within(source).findByRole('alert')).textContent).toBe(
+        message,
+      );
     });
   });
 });

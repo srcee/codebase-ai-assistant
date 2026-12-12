@@ -97,8 +97,12 @@ describeWithDatabase('document uploads', (baseUrl) => {
       ).body as DocumentCollectionResponse
     ).id;
 
-  const send = (id: string, files: readonly UploadFile[]): Test => {
-    let request = api().post(`/document-collections/${id}/documents`);
+  const send = (
+    id: string,
+    files: readonly UploadFile[],
+    complete = true,
+  ): Test => {
+    let request = api().post(`/sources/${id}/files?complete=${complete}`);
     for (const file of files) {
       request = request
         .field('path', file.path)
@@ -261,7 +265,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
       expect(second.unchanged.map((document) => document.id)).toEqual([
         first.stored[0].id,
       ]);
-      expect(second.job).toBeNull();
+      expect(second.job).toMatchObject({ sourceId: id });
       expect(embedBatch).not.toHaveBeenCalled();
       expect(tempFiles()).toEqual([]);
     });
@@ -431,15 +435,15 @@ describeWithDatabase('document uploads', (baseUrl) => {
     it('rejects a file without a path field and a body that is not multipart', async () => {
       const id = await createUploadCollection();
       await api()
-        .post(`/document-collections/${id}/documents`)
+        .post(`/sources/${id}/files`)
         .attach('file', Buffer.from('x'), 'a.md')
         .expect(400);
       await api()
-        .post(`/document-collections/${id}/documents`)
+        .post(`/sources/${id}/files`)
         .send({ path: 'a.md' })
         .expect(400);
       await api()
-        .post(`/document-collections/${id}/documents`)
+        .post(`/sources/${id}/files`)
         .field('path', 'a.md')
         .expect(400);
     });
@@ -447,7 +451,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
     it('rejects a privacy mode field and keeps the project private', async () => {
       const id = await createUploadCollection();
       await api()
-        .post(`/document-collections/${id}/documents`)
+        .post(`/sources/${id}/files`)
         .field('privacyMode', 'shareable')
         .field('path', 'a.md')
         .attach('file', Buffer.from('x'), 'upload.bin')
@@ -479,26 +483,19 @@ describeWithDatabase('document uploads', (baseUrl) => {
       ).body as DocumentCollectionResponse;
       await send(created.id, [{ path: 'a.md', content: 'a' }]).expect(400);
       await api()
-        .delete(
-          `/document-collections/${created.id}/documents/${faker.string.uuid()}`,
-        )
+        .delete(`/sources/${created.id}/files/${faker.string.uuid()}`)
         .expect(400);
 
       const unknown = faker.string.uuid();
       await send(unknown, [{ path: 'a.md', content: 'a' }]).expect(404);
-      await api()
-        .delete(`/document-collections/${unknown}/documents/${unknown}`)
-        .expect(404);
+      await api().delete(`/sources/${unknown}/files/${unknown}`).expect(404);
     });
   });
 
   describe('list', () => {
     const list = async (id: string, query: string) =>
-      (
-        await api()
-          .get(`/document-collections/${id}/documents${query}`)
-          .expect(200)
-      ).body as Page<DocumentSummary>;
+      (await api().get(`/sources/${id}/files${query}`).expect(200))
+        .body as Page<DocumentSummary>;
 
     it('pages documents by path ignoring case without the blob hash', async () => {
       const id = await createUploadCollection();
@@ -541,20 +538,12 @@ describeWithDatabase('document uploads', (baseUrl) => {
           })
           .expect(201)
       ).body as DocumentCollectionResponse;
-      await api()
-        .get(`/document-collections/${created.id}/documents`)
-        .expect(400);
-      await api()
-        .get(`/document-collections/${faker.string.uuid()}/documents`)
-        .expect(404);
+      await api().get(`/sources/${created.id}/files`).expect(400);
+      await api().get(`/sources/${faker.string.uuid()}/files`).expect(404);
 
       const id = await createUploadCollection();
-      await api()
-        .get(`/document-collections/${id}/documents?cursor=not-a-cursor`)
-        .expect(400);
-      await api()
-        .get(`/document-collections/${id}/documents?limit=0`)
-        .expect(400);
+      await api().get(`/sources/${id}/files?cursor=not-a-cursor`).expect(400);
+      await api().get(`/sources/${id}/files?limit=0`).expect(400);
     });
   });
 
@@ -575,20 +564,14 @@ describeWithDatabase('document uploads', (baseUrl) => {
         (row) => row.id === own?.id,
       )?.blobHash;
 
-      await api()
-        .delete(`/document-collections/${first}/documents/${shared?.id}`)
-        .expect(204);
-      await api()
-        .delete(`/document-collections/${first}/documents/${own?.id}`)
-        .expect(204);
+      await api().delete(`/sources/${first}/files/${shared?.id}`).expect(204);
+      await api().delete(`/sources/${first}/files/${own?.id}`).expect(204);
 
       expect(await documentsOf(first)).toEqual([]);
       expect(await chunksOf(first)).toEqual([]);
       expect(existsSync(blobPath(sharedHash))).toBe(true);
       expect(existsSync(blobPath(String(ownHash)))).toBe(false);
-      await api()
-        .delete(`/document-collections/${first}/documents/${own?.id}`)
-        .expect(404);
+      await api().delete(`/sources/${first}/files/${own?.id}`).expect(404);
     });
 
     it('removes the blobs of a deleted collection', async () => {
@@ -682,7 +665,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
       { path: '.env', content: CANARY_SECRET },
     ]);
     await api()
-      .delete(`/document-collections/${id}/documents/${uploaded.stored[0].id}`)
+      .delete(`/sources/${id}/files/${uploaded.stored[0].id}`)
       .expect(204);
 
     const logged = JSON.stringify(messages);

@@ -5,7 +5,7 @@ meta {
 }
 
 post {
-  url: {{baseUrl}}/document-collections/{{uploadCollectionId}}/documents
+  url: {{baseUrl}}/sources/{{uploadCollectionId}}/files?complete=true
   body: multipartForm
   auth: inherit
 }

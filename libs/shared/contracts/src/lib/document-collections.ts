@@ -53,7 +53,8 @@ export interface DocumentSummary {
 export type UploadSkipReason =
   | 'too-large'
   | 'unsupported-extension'
-  | 'secret-filename';
+  | 'secret-filename'
+  | 'excluded-path';
 
 export interface SkippedUpload {
   logicalPath: string;
@@ -61,11 +62,11 @@ export interface SkippedUpload {
 }
 
 export interface UploadDocumentsResponse {
-  /** New documents and documents whose content changed. */
+  /** New files and files whose content changed. */
   stored: DocumentSummary[];
   /** Same path and same content as before; nothing is re-indexed. */
   unchanged: DocumentSummary[];
   skipped: SkippedUpload[];
-  /** The index job for the stored documents; null when nothing was stored. */
+  /** The one index job started by `?complete=true`; null for any other batch. */
   job: IndexJobResponse | null;
 }

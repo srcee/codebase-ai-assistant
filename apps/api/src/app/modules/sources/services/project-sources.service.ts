@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import type {
-  AddLinkedSourceRequest,
   CodebaseResponse,
   DocumentCollectionResponse,
   RelinkSourceRequest,
@@ -24,15 +23,16 @@ import { relativeToAnyRoot } from '../../codebases/utils/relative-within';
 import { toDocumentCollectionResponse } from '../../document-collections/mappers/to-document-collection-response';
 import { DocumentCollectionsService } from '../../document-collections/services/document-collections.service';
 import { requireProject } from '../../projects/utils/require-project';
+import type { AddSourceDto } from '../dto/add-source.dto';
 
 const { indexJobs, sources } = schema;
 
 type SourceResponse = CodebaseResponse | DocumentCollectionResponse;
 
-/** Links folders to projects and moves them; every folder comes from the folder browser, never a typed path. */
+/** Adds sources to projects: folders picked in the folder browser (never a typed path) and empty upload sources. */
 @Injectable()
-export class LinkedSourcesService {
-  private readonly logger = new Logger(LinkedSourcesService.name);
+export class ProjectSourcesService {
+  private readonly logger = new Logger(ProjectSourcesService.name);
 
   constructor(
     private readonly database: DatabaseService,
@@ -42,14 +42,12 @@ export class LinkedSourcesService {
     private readonly collections: DocumentCollectionsService,
   ) {}
 
-  async add(
-    projectId: string,
-    request: AddLinkedSourceRequest,
-  ): Promise<SourceResponse> {
+  async add(projectId: string, request: AddSourceDto): Promise<SourceResponse> {
+    if (request.origin === 'upload') return this.addUpload(projectId, request);
     await requireProject(this.database, projectId);
     const { canonicalPath } = await this.browser.resolveFolder(
-      request.root,
-      request.path,
+      request.root ?? '',
+      request.path ?? '',
     );
     // Registration applies the path policy of the kind again, including REPO_REQUIRE_GIT_DIR.
     return request.kind === 'code_repository'
@@ -63,6 +61,22 @@ export class LinkedSourcesService {
           request.name ?? (basename(canonicalPath) || 'documents'),
           canonicalPath,
         );
+  }
+
+  /** The files come later, in batches to POST /sources/:id/files. */
+  private async addUpload(
+    projectId: string,
+    request: AddSourceDto,
+  ): Promise<SourceResponse> {
+    if (request.root !== undefined || request.path !== undefined) {
+      throw new BadRequestException(
+        'root and path are not allowed for an upload.',
+      );
+    }
+    if (!request.name) throw new BadRequestException('name is required.');
+    return request.kind === 'code_repository'
+      ? this.codebases.registerUpload(projectId, request.name)
+      : this.collections.registerUpload(projectId, request.name);
   }
 
   async relink(

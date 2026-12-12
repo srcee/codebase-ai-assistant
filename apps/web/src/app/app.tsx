@@ -34,7 +34,7 @@ import { useChat } from './hooks/use-chat';
 import { useConversations } from './hooks/use-conversations';
 import { useHealth } from './hooks/use-health';
 import { useScopes } from './hooks/use-scopes';
-import { useSharingEnabled } from './hooks/use-settings';
+import { useSettings } from './hooks/use-settings';
 
 type View = 'chat' | 'projects';
 
@@ -46,7 +46,7 @@ const VIEWS: { id: View; label: string; Icon: typeof IconDatabase }[] = [
 export function App() {
   const health = useHealth();
   const scopes = useScopes();
-  const sharingEnabled = useSharingEnabled();
+  const { sharingEnabled, uploadLimits } = useSettings();
   const conversations = useConversations();
   const chat = useChat(conversations.refresh);
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -192,6 +192,7 @@ export function App() {
                 codebases={scopes.codebases}
                 collections={scopes.collections}
                 sharingEnabled={sharingEnabled}
+                uploadLimits={uploadLimits}
                 onChanged={scopes.reload}
                 onDeleted={deleteProject}
               />

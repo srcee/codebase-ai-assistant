@@ -10,6 +10,7 @@ import type {
   DocumentSummary,
   Page,
   PageQuery,
+  SourceKind,
   UploadDocumentsResponse,
 } from '@codebase-ai/contracts';
 import {
@@ -38,12 +39,12 @@ interface SaveOutcome {
   replacedContent: boolean;
 }
 
-const COLLECTION_NOT_FOUND = 'Document collection not found.';
-const NOT_UPLOAD = 'Only upload collections accept and delete documents.';
+const COLLECTION_NOT_FOUND = 'Source not found.';
+const NOT_UPLOAD = 'Only uploaded sources accept and delete files.';
 const SYNC_ACTIVE =
-  'A sync job is running for this document collection; try again when it finishes.';
+  'An index job is running for this source; try again when it finishes.';
 
-/** Adds, replaces, and deletes the documents of upload collections; a change starts a sync job. */
+/** Adds, replaces, and deletes the files of uploaded sources (code or documentation); the last batch starts one index job. */
 @Injectable()
 export class DocumentUploadsService {
   private readonly logger = new Logger(DocumentUploadsService.name);
@@ -63,12 +64,7 @@ export class DocumentUploadsService {
     const [collection] = await this.database.db
       .select({ origin: sources.origin })
       .from(sources)
-      .where(
-        and(
-          eq(sources.id, collectionId),
-          eq(sources.kind, 'document_collection'),
-        ),
-      );
+      .where(eq(sources.id, collectionId));
     if (!collection) throw new NotFoundException(COLLECTION_NOT_FOUND);
     if (collection.origin !== 'upload') {
       throw new BadRequestException(NOT_UPLOAD);
@@ -99,15 +95,17 @@ export class DocumentUploadsService {
     };
   }
 
+  /** `complete` marks the last batch of an upload: it starts one index job, so a large folder is indexed once. */
   async upload(
     collectionId: string,
     request: UploadRequest,
+    complete = false,
   ): Promise<UploadDocumentsResponse> {
     // Fails fast before the body is read; checked again under the row lock below.
-    await this.database.db.transaction((tx) =>
+    const { kind } = await this.database.db.transaction((tx) =>
       this.lockUploadCollection(tx, collectionId),
     );
-    const parts = await this.receiver.receive(request);
+    const parts = await this.receiver.receive(request, kind);
     const received = parts.filter(
       (part): part is Received => part.kind === 'received',
     );
@@ -124,17 +122,14 @@ export class DocumentUploadsService {
     }
     if (saved.replacedContent) await this.blobs.sweepQuietly();
 
-    const job =
-      saved.stored.length > 0
-        ? (await this.runner.trySync(collectionId)).job
-        : null;
+    const job = complete ? (await this.runner.trySync(collectionId)).job : null;
     const skipped = parts.flatMap((part) =>
       part.kind === 'skipped'
         ? [{ logicalPath: part.logicalPath, reason: part.reason }]
         : [],
     );
     this.logger.log(
-      `Upload collection=${collectionId} stored=${saved.stored.length} unchanged=${saved.unchanged.length} skipped=${skipped.length}`,
+      `Upload source=${collectionId} stored=${saved.stored.length} unchanged=${saved.unchanged.length} skipped=${skipped.length} complete=${complete}`,
     );
     return {
       stored: saved.stored.map(toDocumentSummary),
@@ -228,16 +223,11 @@ export class DocumentUploadsService {
   private async lockUploadCollection(
     tx: DatabaseTransaction,
     collectionId: string,
-  ): Promise<void> {
+  ): Promise<{ kind: SourceKind }> {
     const [collection] = await tx
-      .select({ origin: sources.origin })
+      .select({ origin: sources.origin, kind: sources.kind })
       .from(sources)
-      .where(
-        and(
-          eq(sources.id, collectionId),
-          eq(sources.kind, 'document_collection'),
-        ),
-      )
+      .where(eq(sources.id, collectionId))
       .for('update');
     if (!collection) throw new NotFoundException(COLLECTION_NOT_FOUND);
     if (collection.origin !== 'upload') {
@@ -254,5 +244,6 @@ export class DocumentUploadsService {
       )
       .limit(1);
     if (active) throw new ConflictException(SYNC_ACTIVE);
+    return { kind: collection.kind as SourceKind };
   }
 }

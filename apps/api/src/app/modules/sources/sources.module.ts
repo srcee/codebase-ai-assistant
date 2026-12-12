@@ -5,7 +5,7 @@ import { DocumentCollectionsModule } from '../document-collections/document-coll
 import { IndexingModule } from '../indexing/indexing.module';
 import { ProjectSourcesController } from './controllers/project-sources.controller';
 import { SourcesController } from './controllers/sources.controller';
-import { LinkedSourcesService } from './services/linked-sources.service';
+import { ProjectSourcesService } from './services/project-sources.service';
 
 @Module({
   imports: [
@@ -15,6 +15,6 @@ import { LinkedSourcesService } from './services/linked-sources.service';
     IndexingModule,
   ],
   controllers: [ProjectSourcesController, SourcesController],
-  providers: [LinkedSourcesService],
+  providers: [ProjectSourcesService],
 })
 export class SourcesModule {}

@@ -29,11 +29,23 @@ export interface FolderListingResponse {
 /** Links a folder picked in the folder browser to a project. */
 export interface AddLinkedSourceRequest {
   kind: SourceKind;
+  origin?: 'folder';
   root: string;
   path: string;
   /** Defaults to the folder name. */
   name?: string;
 }
+
+/** Creates an empty source whose files are uploaded afterwards. */
+export interface AddUploadedSourceRequest {
+  kind: SourceKind;
+  origin: 'upload';
+  name: string;
+}
+
+export type AddSourceRequest =
+  | AddLinkedSourceRequest
+  | AddUploadedSourceRequest;
 
 export interface RelinkSourceRequest {
   root: string;
