@@ -1,6 +1,7 @@
 export type DocumentFormatId =
   | 'markdown'
   | 'text'
+  | 'html'
   | 'csv'
   | 'tsv'
   | 'xlsx'

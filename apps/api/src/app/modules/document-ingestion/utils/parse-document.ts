@@ -8,6 +8,7 @@ import type { ParseCaps } from '../types/parse-caps';
 import type { ParseRequest } from '../types/parse-request';
 import type { ParseResult } from '../types/parse-result';
 import { chunkMarkdown } from './chunk-markdown';
+import { chunkHtml } from './chunk-html';
 import { chunkPlainText } from './chunk-plain-text';
 import { containsSecretInChunks } from './contains-secret-in-chunks';
 import { decodeSpreadsheetText } from './decode-spreadsheet-text';
@@ -46,6 +47,7 @@ const text = (
 const PARSERS: Readonly<Record<DocumentFormatId, TextParser | BinaryParser>> = {
   markdown: text(chunkMarkdown),
   text: text(chunkPlainText),
+  html: text(chunkHtml),
   csv: text(chunkCsv, decodeSpreadsheetText),
   tsv: text(chunkTsv, decodeSpreadsheetText),
   xlsx: { kind: 'binary', parse: parseXlsx },

@@ -6,6 +6,7 @@ export const DOCUMENT_CHUNKING_VERSIONS: Readonly<
 > = {
   markdown: 'markdown-1',
   text: 'text-1',
+  html: 'html-1',
   csv: 'csv-1',
   tsv: 'tsv-1',
   xlsx: 'xlsx-1',

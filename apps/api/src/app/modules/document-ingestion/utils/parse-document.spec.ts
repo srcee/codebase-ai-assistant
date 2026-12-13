@@ -118,6 +118,21 @@ describe('parseDocument', () => {
     ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
   });
 
+  it('parses HTML by its headings and scans the text of the page for secrets', async () => {
+    await expect(
+      parse('html', encode('<h1>Roles</h1><p>Reviewers approve.</p>')),
+    ).resolves.toMatchObject({
+      kind: 'chunks',
+      chunks: [{ locator: { kind: 'section', headingPath: ['Roles'] } }],
+    });
+    await expect(
+      parse('html', encode(`<h1>Setup</h1><p>TOKEN=${CANARY_SECRET}</p>`)),
+    ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
+    await expect(
+      parse('html', encode(`<h1>Setup</h1>\nTOKEN=${CANARY_SECRET}\n`)),
+    ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
+  });
+
   it('parses a PDF and still scans its text for secrets', async () => {
     await expect(
       parse('pdf', buildPdf([{ lines: ['Reviewers approve requests.'] }])),

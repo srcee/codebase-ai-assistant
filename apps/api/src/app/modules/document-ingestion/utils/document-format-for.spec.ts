@@ -11,6 +11,8 @@ describe('documentFormatFor', () => {
     ['matrix.xlsx', 'xlsx'],
     ['macros.xlsm', 'xlsx'],
     ['specs/roles.pdf', 'pdf'],
+    ['wiki/Roles.html', 'html'],
+    ['wiki/old.HTM', 'html'],
     ['SPEC.PDF', 'pdf'],
     ['old/spec.doc', 'legacy-office'],
     ['old/matrix.xls', 'legacy-office'],

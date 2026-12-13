@@ -2,7 +2,7 @@
 
 **Goal:** Index PDF documents with page and section citations.
 
-**Status:** Done except task 4 (table detection): tables in a PDF stay prose. PDFs in folder and upload collections are read page by page; headings come from the outline or font size; repeated headers and footers are dropped; encrypted, scanned, and over-cap files are skipped with a reason.
+**Status:** Done (PR #38) except task 4 (table detection): tables in a PDF stay prose. PDFs in folder and upload collections are read page by page; headings come from the outline or font size; repeated headers and footers are dropped; encrypted, scanned, and over-cap files are skipped with a reason.
 
 **Decision:** [0021 PDF documents](decisions/0021-pdf-documents.md)
 
