@@ -22,6 +22,7 @@ import {
   unitVector,
 } from '@codebase-ai/server-database/testing';
 import {
+  buildPdf,
   buildSampleDocuments,
   createSandbox,
   makeGitRepository,
@@ -222,8 +223,8 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         id: started.id,
         status: 'succeeded',
-        filesDiscovered: 12,
-        filesIndexed: 5,
+        filesDiscovered: 13,
+        filesIndexed: 6,
         filesSkipped: 7,
         filesFailed: 0,
       });
@@ -273,6 +274,10 @@ describeWithDatabase('document sync', (baseUrl) => {
           ['Roles > Reviewer', 'prose', 'section'],
           ['Roles > Reviewer > Permissions', 'table_rows', 'table_rows'],
           ['Workflows > Approval', 'prose', 'section'],
+          // The PDF: a section per heading, found by font size.
+          ['Handbook', 'prose', 'section'],
+          ['Handbook > Releases', 'prose', 'section'],
+          ['Handbook > Rollbacks', 'prose', 'section'],
           // The workbook sheet, then one chunk per role.
           ['Matrix', 'table_rows', 'table_rows'],
           ['Matrix > Reviewer', 'table_rows', 'table_rows'],
@@ -293,6 +298,18 @@ describeWithDatabase('document sync', (baseUrl) => {
         rowEnd: 3,
         columns: ['Role', 'Publish release', 'Archive project'],
       });
+      const rollbacks = chunks.find(
+        (chunk) => chunk.title === 'Handbook > Rollbacks',
+      );
+      expect(rollbacks?.locator).toEqual({
+        kind: 'section',
+        headingPath: ['Handbook', 'Rollbacks'],
+        page: 2,
+      });
+      expect(rollbacks?.content).toContain('emergency rollbacks');
+      expect(
+        chunks.some((chunk) => chunk.content.includes('Acme Handbook')),
+      ).toBe(false);
       const files = await filesOf(id);
       expect(
         files
@@ -305,6 +322,7 @@ describeWithDatabase('document sync', (baseUrl) => {
           .sort(),
       ).toEqual([
         ['notes/glossary.txt', 'text', 'text-1'],
+        ['specs/handbook.pdf', 'pdf', 'pdf-1'],
         ['specs/matrix.xlsx', 'xlsx', 'xlsx-1'],
         ['specs/permissions.csv', 'csv', 'csv-1'],
         ['specs/roles.md', 'markdown', 'markdown-1'],
@@ -360,7 +378,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(embedBatch).not.toHaveBeenCalled();
       expect(job).toMatchObject({
         status: 'succeeded',
-        filesDiscovered: 12,
+        filesDiscovered: 13,
         filesIndexed: 0,
         chunksWritten: 0,
       });
@@ -397,7 +415,7 @@ describeWithDatabase('document sync', (baseUrl) => {
 
     it('reports new, changed, and removed files without parsing or embedding', async () => {
       const { id, path } = await registerSample();
-      expect(await changesOf(id)).toEqual({ new: 8, changed: 0, removed: 0 });
+      expect(await changesOf(id)).toEqual({ new: 9, changed: 0, removed: 0 });
       await syncAndWait(id);
       expect(await changesOf(id)).toEqual({ new: 0, changed: 0, removed: 0 });
 
@@ -438,6 +456,7 @@ describeWithDatabase('document sync', (baseUrl) => {
           PARSE_WORKERS: '1',
           PARSE_INLINE_MAX_BYTES: '0',
           PARSE_TIMEOUT_MS: '1000',
+          PDF_MAX_PAGES: '2',
         }),
         overrides: [
           { provide: EMBEDDING_PORT, useValue: { embedBatch } },
@@ -456,6 +475,16 @@ describeWithDatabase('document sync', (baseUrl) => {
         'exit.md': `# Exit\n\n${PARSE_WORKER_MARKERS.exit}\n`,
         // A zip header with nothing after it: the workbook cannot be read.
         'broken.xlsx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+        'broken.pdf': Uint8Array.from(Buffer.from('%PDF-1.4\nnot a document')),
+        'encrypted.pdf': buildPdf([{ lines: ['Hidden.'] }], {
+          encrypted: true,
+        }),
+        'scan.pdf': buildPdf([{ lines: [] }]),
+        'long.pdf': buildPdf([
+          { lines: ['One.'] },
+          { lines: ['Two.'] },
+          { lines: ['Three.'] },
+        ]),
       });
       const id = await registerFolder(path);
 
@@ -464,16 +493,36 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         status: 'succeeded',
         filesIndexed: 1,
-        filesFailed: 3,
+        filesFailed: 4,
       });
       expect(byPath(issues)).toEqual([
+        {
+          relativePath: 'broken.pdf',
+          status: 'failed',
+          reason: 'parse_failed',
+        },
         {
           relativePath: 'broken.xlsx',
           status: 'failed',
           reason: 'parse_failed',
         },
+        {
+          relativePath: 'encrypted.pdf',
+          status: 'skipped',
+          reason: 'encrypted',
+        },
         { relativePath: 'exit.md', status: 'failed', reason: 'parse_crashed' },
         { relativePath: 'hang.md', status: 'failed', reason: 'parse_timeout' },
+        {
+          relativePath: 'long.pdf',
+          status: 'skipped',
+          reason: 'too-many-pages',
+        },
+        {
+          relativePath: 'scan.pdf',
+          status: 'skipped',
+          reason: 'no-text-layer',
+        },
       ]);
     });
   });

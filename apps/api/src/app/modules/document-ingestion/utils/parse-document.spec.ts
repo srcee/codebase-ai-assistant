@@ -1,10 +1,15 @@
 import { CANARY_SECRET } from '@codebase-ai/shared-testing';
+import { buildPdf } from '@codebase-ai/server-testing';
 import { zipSync } from 'fflate';
 import type { DocumentFormatId } from '../types/document-format';
 import { parseDocument } from './parse-document';
 
 const LIMITS = { chunkMaxChars: 2000, chunkOverlapChars: 200 };
-const CAPS = { maxCells: 1000, maxUncompressedBytes: 1024 * 1024 };
+const CAPS = {
+  maxCells: 1000,
+  maxPages: 100,
+  maxUncompressedBytes: 1024 * 1024,
+};
 const encode = (text: string) => new TextEncoder().encode(text);
 const parse = (format: DocumentFormatId, bytes: Uint8Array) =>
   parseDocument({ format, bytes, limits: LIMITS, caps: CAPS });
@@ -110,6 +115,18 @@ describe('parseDocument', () => {
     // The raw line starts with the key cell, so only the per-cell scan sees `TOKEN=` at a line start.
     await expect(
       parse('csv', encode(`Name,Value\nbuild,API_TOKEN=${CANARY_SECRET}\n`)),
+    ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
+  });
+
+  it('parses a PDF and still scans its text for secrets', async () => {
+    await expect(
+      parse('pdf', buildPdf([{ lines: ['Reviewers approve requests.'] }])),
+    ).resolves.toMatchObject({
+      kind: 'chunks',
+      chunks: [{ locator: { kind: 'page', page: 1 } }],
+    });
+    await expect(
+      parse('pdf', buildPdf([{ lines: [`TOKEN=${CANARY_SECRET}`] }])),
     ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
   });
 

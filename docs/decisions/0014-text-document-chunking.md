@@ -20,5 +20,5 @@ Stage 10 indexes Markdown and plain text from document collections. Questions ab
 
 - Windows of one long section share a locator, so the retrieval context budget keeps only the best window of a section. A part number on section locators would lift that if the evaluation shows lost evidence.
 - Rows of yes/no permission matrices embed poorly: in the Stage 10 document evaluation, vector search missed one catalog row that lexical search found. Stage 11 adds one chunk per entity row.
-- The built-in exclusions still skip `*.pdf` and image files in document folders; the stages that parse them must let them through.
+- Document folders skip image files through the built-in exclusions. `*.pdf` is excluded for code repositories only (decision 0021).
 - Stage 11 (decision 0020) makes the parser contract async, adds a per-cell secret scan for table chunks of every format, and registers CSV, TSV, XLSX, and legacy Office formats.

@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { SourceKind } from '@codebase-ai/contracts';
 import { APP_CONFIG, type AppConfig } from '@codebase-ai/server-config';
-import { BUILT_IN_EXCLUDE_PATTERNS } from '../constants/built-in-exclude-patterns';
+import {
+  BUILT_IN_EXCLUDE_PATTERNS,
+  DOCUMENT_READABLE_PATTERNS,
+} from '../constants/built-in-exclude-patterns';
 import { SECRET_FILENAME_PATTERNS } from '../constants/secret-filename-patterns';
 import type { SkipReason } from '../types/skip-reason';
 import {
@@ -11,7 +15,14 @@ import { isGitignored, type GitignoreLayer } from '../utils/gitignore-layers';
 
 @Injectable()
 export class ExclusionPolicyService {
-  private readonly builtIn = createPathMatcher(BUILT_IN_EXCLUDE_PATTERNS);
+  private readonly builtIn: Readonly<Record<SourceKind, PathMatcher>> = {
+    code_repository: createPathMatcher(BUILT_IN_EXCLUDE_PATTERNS),
+    document_collection: createPathMatcher(
+      BUILT_IN_EXCLUDE_PATTERNS.filter(
+        (pattern) => !DOCUMENT_READABLE_PATTERNS.includes(pattern),
+      ),
+    ),
+  };
   private readonly secretNames = createPathMatcher(SECRET_FILENAME_PATTERNS);
   private readonly custom: PathMatcher;
 
@@ -19,16 +30,22 @@ export class ExclusionPolicyService {
     this.custom = createPathMatcher(config.ingestion.excludePatterns);
   }
 
-  /** Secret names come first so a file is never reported as merely ignored. .gitignore is only a hint. */
+  /**
+   * Secret names come first so a file is never reported as merely ignored. .gitignore is only a hint.
+   * Document collections read the formats in DOCUMENT_READABLE_PATTERNS, which code repositories exclude.
+   */
   reasonToExclude(
     relativePath: string,
     isDirectory: boolean,
     gitignoreLayers: readonly GitignoreLayer[],
+    kind: SourceKind,
   ): SkipReason | undefined {
     if (this.secretNames.matches(relativePath, isDirectory)) {
       return 'secret-filename';
     }
-    if (this.builtIn.matches(relativePath, isDirectory)) return 'excluded-path';
+    if (this.builtIn[kind].matches(relativePath, isDirectory)) {
+      return 'excluded-path';
+    }
     if (this.custom.matches(relativePath, isDirectory)) {
       return 'custom-exclusion';
     }

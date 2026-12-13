@@ -82,3 +82,6 @@ export const BUILT_IN_EXCLUDE_PATTERNS: readonly string[] = [
   '*.sqlite',
   '*.db',
 ];
+
+/** Built-in patterns that do not apply to document collections, because a document parser reads those files. */
+export const DOCUMENT_READABLE_PATTERNS: readonly string[] = ['*.pdf'];

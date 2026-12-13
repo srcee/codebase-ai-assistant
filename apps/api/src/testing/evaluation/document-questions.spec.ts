@@ -47,6 +47,7 @@ const chunksOf = async (path: string) => {
     },
     caps: {
       maxCells: parsing.xlsxMaxCells,
+      maxPages: parsing.pdfMaxPages,
       maxUncompressedBytes: parsing.archiveMaxUncompressedBytes,
     },
   });

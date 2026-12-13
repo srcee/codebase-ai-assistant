@@ -63,6 +63,7 @@ describe('document discovery', () => {
       ['notes/glossary.txt', 'text'],
       ['notes/leaked.md', 'markdown'],
       ['specs/diagram.vsdx', 'unsupported-extension'],
+      ['specs/handbook.pdf', 'pdf'],
       ['specs/legacy.doc', 'legacy-office'],
       ['specs/matrix.xlsx', 'xlsx'],
       ['specs/permissions.csv', 'csv'],

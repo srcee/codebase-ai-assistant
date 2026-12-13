@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { CANARY_SECRET } from '@codebase-ai/shared-testing';
 import { type FixtureFiles, writeFiles } from './fixture-repository';
+import { buildPdf, type FixturePdfLine } from './fixture-pdf';
 import { buildXlsx } from './fixture-workbook';
 import type { Sandbox } from './sandbox';
 
@@ -22,6 +23,20 @@ export const ROLES_DOCUMENT = [
   '',
 ].join('\n');
 
+export const HANDBOOK_PAGES: readonly (readonly FixturePdfLine[])[] = [
+  [
+    { text: 'Handbook', size: 20, bold: true },
+    'This handbook describes how releases are published.',
+    { text: 'Releases', size: 16, bold: true, gap: 12 },
+    'A release needs one approval before it is published.',
+  ],
+  [
+    { text: 'Rollbacks', size: 16, bold: true },
+    'A rollback restores the previous release.',
+  ],
+  ['The on-call engineer approves emergency rollbacks.'],
+];
+
 // Fixed content on purpose: specs assert on headings and paths, and faker is unseeded.
 export const SAMPLE_DOCUMENTS: Readonly<FixtureFiles> = {
   '.env': `TOKEN=${CANARY_SECRET}\n`,
@@ -36,6 +51,14 @@ export const SAMPLE_DOCUMENTS: Readonly<FixtureFiles> = {
   // An OLE header: pre-2007 Word files are skipped as legacy-format.
   'specs/legacy.doc': Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]),
   'specs/diagram.vsdx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+  // Three pages, so the running header and footer are recognized; "Rollbacks" runs over pages 2 and 3.
+  'specs/handbook.pdf': buildPdf(
+    [1, 2, 3].map((page) => ({
+      header: 'Acme Handbook',
+      footer: `Page ${page} of 3`,
+      lines: HANDBOOK_PAGES[page - 1],
+    })),
+  ),
   'specs/matrix.xlsx': buildXlsx([
     {
       name: 'Matrix',

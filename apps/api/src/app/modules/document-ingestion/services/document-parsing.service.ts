@@ -25,6 +25,7 @@ export class DocumentParsingService {
     };
     this.caps = {
       maxCells: config.parsing.xlsxMaxCells,
+      maxPages: config.parsing.pdfMaxPages,
       maxUncompressedBytes: config.parsing.archiveMaxUncompressedBytes,
     };
     this.inlineMaxBytes = config.parsing.inlineMaxBytes;

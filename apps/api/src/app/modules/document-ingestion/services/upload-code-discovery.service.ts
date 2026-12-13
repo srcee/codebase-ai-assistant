@@ -120,10 +120,16 @@ export class UploadCodeDiscoveryService {
         segments.slice(0, depth).join('/'),
         true,
         layers,
+        'code_repository',
       );
       if (reason) return reason;
     }
-    return this.exclusions.reasonToExclude(path, false, layers);
+    return this.exclusions.reasonToExclude(
+      path,
+      false,
+      layers,
+      'code_repository',
+    );
   }
 
   /** .gitignore is a hint only; an unreadable or oversized one is ignored. Shallow files come first. */

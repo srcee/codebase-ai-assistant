@@ -35,6 +35,12 @@ export const DOCUMENT_FORMATS: readonly DocumentFormat[] = [
     encoding: 'binary',
   },
   {
+    id: 'pdf',
+    extensions: ['.pdf'],
+    mediaType: 'application/pdf',
+    encoding: 'binary',
+  },
+  {
     // Pre-2007 binary Office files are recognized only to skip them as legacy-format, not unsupported-extension.
     id: 'legacy-office',
     extensions: ['.doc', '.xls', '.ppt'],

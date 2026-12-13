@@ -2,6 +2,7 @@ import type { Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
+import type { SourceKind } from '@codebase-ai/contracts';
 import type { SkippedEntry } from '../types/discovery-entry';
 import type { SkipReason } from '../types/skip-reason';
 import type { WalkEntry } from '../types/walk-entry';
@@ -29,15 +30,17 @@ export class DirectoryWalkerService {
    */
   walk(
     rootPath: string,
+    kind: SourceKind,
     rootUnreadable: () => Error,
   ): AsyncGenerator<WalkEntry> {
-    return this.walkDirectory(rootPath, '', [], rootUnreadable);
+    return this.walkDirectory(rootPath, '', [], kind, rootUnreadable);
   }
 
   private async *walkDirectory(
     rootPath: string,
     relativeDir: string,
     parentLayers: readonly GitignoreLayer[],
+    kind: SourceKind,
     rootUnreadable: () => Error,
   ): AsyncGenerator<WalkEntry> {
     const directory = absolute(rootPath, relativeDir);
@@ -69,6 +72,7 @@ export class DirectoryWalkerService {
           relativePath,
           true,
           layers,
+          kind,
         );
         if (reason) yield skipped(relativePath, 'directory', reason);
         else {
@@ -76,6 +80,7 @@ export class DirectoryWalkerService {
             rootPath,
             relativePath,
             layers,
+            kind,
             rootUnreadable,
           );
         }
@@ -84,6 +89,7 @@ export class DirectoryWalkerService {
           relativePath,
           false,
           layers,
+          kind,
         );
         yield reason
           ? skipped(relativePath, 'file', reason)

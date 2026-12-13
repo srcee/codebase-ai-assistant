@@ -57,6 +57,7 @@ export class FileDiscoveryService {
     try {
       for await (const found of this.walker.walk(
         canonicalPath,
+        'code_repository',
         () => new RepositoryRootChangedError(),
       )) {
         const entry =
