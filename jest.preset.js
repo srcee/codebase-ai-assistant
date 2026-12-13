@@ -6,8 +6,10 @@ module.exports = {
   restoreMocks: true,
   clearMocks: true,
   coveragePathIgnorePatterns: ['/node_modules/', '/testing/'],
-  // @faker-js/faker and unpdf are ESM-only; Jest needs them compiled to CommonJS.
-  transformIgnorePatterns: ['/node_modules/(?!(@faker-js|unpdf)/)'],
+  // @faker-js/faker, unpdf, and parse5 are ESM-only; Jest needs them compiled to CommonJS.
+  transformIgnorePatterns: [
+    '/node_modules/(?!(@faker-js|unpdf|parse5|entities)/)',
+  ],
   transform: {
     '^.+/node_modules/@faker-js/.+\\.js$': [
       'ts-jest',

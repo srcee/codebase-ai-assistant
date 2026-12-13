@@ -62,6 +62,7 @@ describe('document discovery', () => {
       ['notes/binary.txt', 'text'],
       ['notes/glossary.txt', 'text'],
       ['notes/leaked.md', 'markdown'],
+      ['specs/confluence.html', 'html'],
       ['specs/diagram.vsdx', 'unsupported-extension'],
       ['specs/handbook.pdf', 'pdf'],
       ['specs/legacy.doc', 'legacy-office'],

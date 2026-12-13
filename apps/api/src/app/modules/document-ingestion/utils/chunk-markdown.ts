@@ -3,23 +3,10 @@ import type { ChunkLimits } from '../../ingestion/types/line-range';
 import { splitLines } from '../../ingestion/utils/split-lines';
 import { trimBlankEdges } from '../../ingestion/utils/trim-blank-edges';
 import type { DocumentChunk } from '../types/document-chunk';
-import type { ProseBlock } from '../types/prose-block';
-import { chunkTableRows } from './chunk-table-rows';
+import { chunkItems, type ChunkItem as Item } from './chunk-items';
 import { extractFrontMatter } from './extract-front-matter';
-import { headingName, titleOf } from './heading-path';
+import { headingName } from './heading-path';
 import { inlineText } from './inline-text';
-import { splitProseWindows } from './split-prose-windows';
-import { toDocumentChunk } from './to-document-chunk';
-
-type Item =
-  | { kind: 'heading'; level: number; name: string }
-  | { kind: 'block'; block: ProseBlock }
-  | { kind: 'table'; header: string[]; rows: string[][] };
-
-interface OpenHeading {
-  level: number;
-  name: string;
-}
 
 // Raw HTML stays text and URLs are not linkified; the parser only finds structure.
 const markdown = new MarkdownIt({
@@ -27,8 +14,6 @@ const markdown = new MarkdownIt({
   linkify: false,
   typographer: false,
 });
-
-const FIRST_DATA_ROW = 2;
 
 /**
  * Splits Markdown by headings: each section's own text becomes `section` chunks titled with its heading path,
@@ -119,93 +104,3 @@ function blockOf(
     },
   };
 }
-
-function chunkItems(
-  items: readonly Item[],
-  limits: ChunkLimits,
-): DocumentChunk[] {
-  const chunks: DocumentChunk[] = [];
-  const open: OpenHeading[] = [];
-  let run: ProseBlock[] = [];
-  let tableIndex = 0;
-  const flush = () => {
-    chunks.push(...proseChunks(run, open, limits));
-    run = [];
-  };
-
-  for (const item of items) {
-    if (item.kind === 'block') {
-      run.push(item.block);
-      continue;
-    }
-    flush();
-    if (item.kind === 'heading') {
-      while (open.length > 0 && open[open.length - 1].level >= item.level) {
-        open.pop();
-      }
-      open.push({ level: item.level, name: item.name });
-    } else {
-      tableIndex++;
-      chunks.push(
-        ...chunkTableRows(
-          {
-            title:
-              open.length === 0
-                ? null
-                : titleOf(headingPathOf(open), limits.chunkMaxChars),
-            tableIndex,
-            header: item.header,
-            rows: item.rows,
-            firstRowNumber: FIRST_DATA_ROW,
-          },
-          limits,
-        ),
-      );
-    }
-  }
-  flush();
-  return chunks;
-}
-
-function proseChunks(
-  run: readonly ProseBlock[],
-  open: readonly OpenHeading[],
-  limits: ChunkLimits,
-): DocumentChunk[] {
-  if (open.length === 0) {
-    return splitProseWindows(
-      run,
-      limits.chunkMaxChars,
-      limits.chunkOverlapChars,
-    ).map((window) =>
-      toDocumentChunk({
-        title: null,
-        contentKind: 'prose',
-        locator: {
-          kind: 'lines',
-          startLine: window.startLine,
-          endLine: window.endLine,
-        },
-        content: window.text,
-      }),
-    );
-  }
-  const headingPath = headingPathOf(open);
-  const title = titleOf(headingPath, limits.chunkMaxChars);
-  const prefix = `${title}\n\n`;
-  return splitProseWindows(
-    run,
-    limits.chunkMaxChars - prefix.length,
-    limits.chunkOverlapChars,
-  ).map((window) =>
-    toDocumentChunk({
-      title,
-      contentKind: 'prose',
-      locator: { kind: 'section', headingPath },
-      content: `${prefix}${window.text}`,
-    }),
-  );
-}
-
-const headingPathOf = (open: readonly OpenHeading[]): string[] =>
-  open.map((heading) => heading.name);

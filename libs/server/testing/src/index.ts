@@ -1,6 +1,7 @@
 export * from './lib/factories/embedding-vectors';
 export * from './lib/fake-loopback-server';
 export * from './lib/fixture-documents';
+export * from './lib/fixture-html';
 export * from './lib/fixture-pdf';
 export * from './lib/fixture-repository';
 export * from './lib/fixture-workbook';

@@ -25,6 +25,7 @@ import {
   buildPdf,
   buildSampleDocuments,
   createSandbox,
+  HTML_NEVER_INDEXED,
   makeGitRepository,
   type Sandbox,
   testConfig,
@@ -223,8 +224,8 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         id: started.id,
         status: 'succeeded',
-        filesDiscovered: 13,
-        filesIndexed: 6,
+        filesDiscovered: 14,
+        filesIndexed: 7,
         filesSkipped: 7,
         filesFailed: 0,
       });
@@ -274,6 +275,21 @@ describeWithDatabase('document sync', (baseUrl) => {
           ['Roles > Reviewer', 'prose', 'section'],
           ['Roles > Reviewer > Permissions', 'table_rows', 'table_rows'],
           ['Workflows > Approval', 'prose', 'section'],
+          // The Confluence page: its sections, the matrix with one chunk per permission, and the code block.
+          ['Roles', 'prose', 'section'],
+          ['Roles > Reviewer', 'prose', 'section'],
+          ['Roles > Permission matrix', 'table_rows', 'table_rows'],
+          [
+            'Roles > Permission matrix > Approve request',
+            'table_rows',
+            'table_rows',
+          ],
+          [
+            'Roles > Permission matrix > Delete project',
+            'table_rows',
+            'table_rows',
+          ],
+          ['Roles > Permission matrix', 'prose', 'section'],
           // The PDF: a section per heading, found by font size.
           ['Handbook', 'prose', 'section'],
           ['Handbook > Releases', 'prose', 'section'],
@@ -307,6 +323,11 @@ describeWithDatabase('document sync', (baseUrl) => {
         page: 2,
       });
       expect(rollbacks?.content).toContain('emergency rollbacks');
+      for (const marker of Object.values(HTML_NEVER_INDEXED)) {
+        expect(chunks.some((chunk) => chunk.content.includes(marker))).toBe(
+          false,
+        );
+      }
       expect(
         chunks.some((chunk) => chunk.content.includes('Acme Handbook')),
       ).toBe(false);
@@ -322,6 +343,7 @@ describeWithDatabase('document sync', (baseUrl) => {
           .sort(),
       ).toEqual([
         ['notes/glossary.txt', 'text', 'text-1'],
+        ['specs/confluence.html', 'html', 'html-1'],
         ['specs/handbook.pdf', 'pdf', 'pdf-1'],
         ['specs/matrix.xlsx', 'xlsx', 'xlsx-1'],
         ['specs/permissions.csv', 'csv', 'csv-1'],
@@ -378,7 +400,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(embedBatch).not.toHaveBeenCalled();
       expect(job).toMatchObject({
         status: 'succeeded',
-        filesDiscovered: 13,
+        filesDiscovered: 14,
         filesIndexed: 0,
         chunksWritten: 0,
       });
@@ -415,7 +437,7 @@ describeWithDatabase('document sync', (baseUrl) => {
 
     it('reports new, changed, and removed files without parsing or embedding', async () => {
       const { id, path } = await registerSample();
-      expect(await changesOf(id)).toEqual({ new: 9, changed: 0, removed: 0 });
+      expect(await changesOf(id)).toEqual({ new: 10, changed: 0, removed: 0 });
       await syncAndWait(id);
       expect(await changesOf(id)).toEqual({ new: 0, changed: 0, removed: 0 });
 

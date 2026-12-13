@@ -15,6 +15,12 @@ export const DOCUMENT_FORMATS: readonly DocumentFormat[] = [
     encoding: 'text',
   },
   {
+    id: 'html',
+    extensions: ['.html', '.htm'],
+    mediaType: 'text/html',
+    encoding: 'text',
+  },
+  {
     id: 'csv',
     extensions: ['.csv'],
     mediaType: 'text/csv',
