@@ -6,6 +6,7 @@ export type DocumentFormatId =
   | 'tsv'
   | 'xlsx'
   | 'pdf'
+  | 'docx'
   | 'legacy-office';
 
 export interface DocumentFormat {

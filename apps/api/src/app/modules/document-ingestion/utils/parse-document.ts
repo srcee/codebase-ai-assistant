@@ -14,6 +14,7 @@ import { containsSecretInChunks } from './contains-secret-in-chunks';
 import { decodeSpreadsheetText } from './decode-spreadsheet-text';
 import { hasBinarySignature } from './has-binary-signature';
 import { chunkCsv, chunkTsv } from './parse-csv';
+import { parseDocx } from './parse-docx';
 import { parsePdf } from './parse-pdf';
 import { parseXlsx } from './parse-xlsx';
 
@@ -52,6 +53,7 @@ const PARSERS: Readonly<Record<DocumentFormatId, TextParser | BinaryParser>> = {
   tsv: text(chunkTsv, decodeSpreadsheetText),
   xlsx: { kind: 'binary', parse: parseXlsx },
   pdf: { kind: 'binary', parse: parsePdf },
+  docx: { kind: 'binary', parse: parseDocx },
   'legacy-office': {
     kind: 'binary',
     parse: () => ({ kind: 'skipped', reason: 'legacy-format' }),

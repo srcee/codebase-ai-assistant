@@ -68,6 +68,7 @@ describe('document discovery', () => {
       ['specs/legacy.doc', 'legacy-office'],
       ['specs/matrix.xlsx', 'xlsx'],
       ['specs/permissions.csv', 'csv'],
+      ['specs/requirements.docx', 'docx'],
       ['specs/roles.md', 'markdown'],
       ['specs/workflows.md', 'markdown'],
     ]);

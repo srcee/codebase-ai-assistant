@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { CANARY_SECRET } from '@codebase-ai/shared-testing';
 import { type FixtureFiles, writeFiles } from './fixture-repository';
+import { buildDocx } from './fixture-docx';
 import { CONFLUENCE_PAGE_HTML } from './fixture-html';
 import { buildPdf, type FixturePdfLine } from './fixture-pdf';
 import { buildXlsx } from './fixture-workbook';
@@ -52,6 +53,19 @@ export const SAMPLE_DOCUMENTS: Readonly<FixtureFiles> = {
   'specs/confluence.html': CONFLUENCE_PAGE_HTML,
   // An OLE header: pre-2007 Word files are skipped as legacy-format.
   'specs/legacy.doc': Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]),
+  'specs/requirements.docx': buildDocx([
+    { text: 'Requirements', style: 'Heading1' },
+    'The system shall record every approval.',
+    { text: 'Approvals', style: 'Heading2' },
+    { text: 'Production needs two approvals', list: { numId: 1 } },
+    {
+      table: [
+        ['Role', 'Approve', 'Delete'],
+        ['Reviewer', 'yes', 'no'],
+        ['Admin', 'yes', 'yes'],
+      ],
+    },
+  ]),
   'specs/diagram.vsdx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
   // Three pages, so the running header and footer are recognized; "Rollbacks" runs over pages 2 and 3.
   'specs/handbook.pdf': buildPdf(

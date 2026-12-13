@@ -5,12 +5,12 @@ import type { ParseResult } from '../types/parse-result';
 import { cellText } from './cell-text';
 import { chunkTableRows } from './chunk-table-rows';
 import { isDateFormat, serialToIso } from './excel-dates';
+import { officeDocumentPath, relsPathOf, resolvePart } from './ooxml-package';
 import { readXml } from './read-xml';
 import { readZipEntries } from './read-zip-entries';
 import { toTableInput, type SourceRow } from './to-table-input';
 
 const DEFAULT_WORKBOOK = 'xl/workbook.xml';
-const OFFICE_DOCUMENT = /\/officeDocument$/;
 const WORKSHEET = /\/worksheet$/;
 /** Package parts a workbook needs; drawings, media, pivot caches and the like are never inflated. */
 const WANTED_PART =
@@ -46,7 +46,10 @@ export function parseXlsx(
     return { kind: 'skipped', reason: 'archive-too-large' };
   }
   const part = (name: string) => zip.entries.get(name);
-  const workbookPath = officeDocumentPath(part('_rels/.rels'));
+  const workbookPath = officeDocumentPath(
+    part('_rels/.rels'),
+    DEFAULT_WORKBOOK,
+  );
   const workbookXml = part(workbookPath);
   if (!workbookXml) throw new Error('Workbook part missing');
 
@@ -82,23 +85,6 @@ export function parseXlsx(
     if (table) chunks.push(...chunkTableRows(table, limits));
   }
   return { kind: 'chunks', chunks };
-}
-
-function officeDocumentPath(rels: Uint8Array | undefined): string {
-  if (!rels) return DEFAULT_WORKBOOK;
-  let target: string | undefined;
-  readXml(rels, {
-    open: (name, attributes) => {
-      if (
-        name === 'Relationship' &&
-        OFFICE_DOCUMENT.test(attributes.Type ?? '') &&
-        target === undefined
-      ) {
-        target = attributes.Target;
-      }
-    },
-  });
-  return target === undefined ? DEFAULT_WORKBOOK : resolvePart('', target);
 }
 
 function readWorkbook(
@@ -293,20 +279,4 @@ function columnIndex(reference: string | undefined): number | undefined {
     index = index * 26 + (letter.charCodeAt(0) - 64);
   }
   return index - 1;
-}
-
-function relsPathOf(partPath: string): string {
-  return posix.join(
-    posix.dirname(partPath),
-    '_rels',
-    `${posix.basename(partPath)}.rels`,
-  );
-}
-
-/** Targets are relative to the source part's folder, or absolute from the package root. */
-function resolvePart(baseDir: string, target: string): string {
-  const joined = target.startsWith('/')
-    ? target.slice(1)
-    : posix.join(baseDir, target);
-  return posix.normalize(joined).replace(/^(\.\.\/)+/, '');
 }
