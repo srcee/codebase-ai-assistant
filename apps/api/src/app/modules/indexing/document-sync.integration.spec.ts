@@ -22,7 +22,9 @@ import {
   unitVector,
 } from '@codebase-ai/server-database/testing';
 import {
+  buildOdt,
   buildPdf,
+  buildPptx,
   buildSampleDocuments,
   createSandbox,
   HTML_NEVER_INDEXED,
@@ -224,8 +226,8 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         id: started.id,
         status: 'succeeded',
-        filesDiscovered: 15,
-        filesIndexed: 8,
+        filesDiscovered: 19,
+        filesIndexed: 12,
         filesSkipped: 7,
         filesFailed: 0,
       });
@@ -296,6 +298,14 @@ describeWithDatabase('document sync', (baseUrl) => {
           ['Requirements > Approvals', 'table_rows', 'table_rows'],
           ['Requirements > Approvals > Reviewer', 'table_rows', 'table_rows'],
           ['Requirements > Approvals > Admin', 'table_rows', 'table_rows'],
+          // Presentations and OpenDocument files: a section per slide or heading, and the sheet with one chunk per plan.
+          ['Onboarding', 'prose', 'section'],
+          ['Access', 'prose', 'section'],
+          ['Overview', 'prose', 'section'],
+          ['Guide', 'prose', 'section'],
+          ['Limits', 'table_rows', 'table_rows'],
+          ['Limits > Free', 'table_rows', 'table_rows'],
+          ['Limits > Team', 'table_rows', 'table_rows'],
           // The PDF: a section per heading, found by font size.
           ['Handbook', 'prose', 'section'],
           ['Handbook > Releases', 'prose', 'section'],
@@ -350,11 +360,15 @@ describeWithDatabase('document sync', (baseUrl) => {
       ).toEqual([
         ['notes/glossary.txt', 'text', 'text-1'],
         ['specs/confluence.html', 'html', 'html-1'],
+        ['specs/guide.odt', 'odt', 'odt-1'],
         ['specs/handbook.pdf', 'pdf', 'pdf-1'],
+        ['specs/limits.ods', 'ods', 'ods-1'],
         ['specs/matrix.xlsx', 'xlsx', 'xlsx-1'],
+        ['specs/overview.odp', 'odp', 'odp-1'],
         ['specs/permissions.csv', 'csv', 'csv-1'],
         ['specs/requirements.docx', 'docx', 'docx-1'],
         ['specs/roles.md', 'markdown', 'markdown-1'],
+        ['specs/slides.pptx', 'pptx', 'pptx-1'],
         ['specs/workflows.md', 'markdown', 'markdown-1'],
       ]);
       expect(embeddedTexts()).toHaveLength(chunks.length);
@@ -407,7 +421,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(embedBatch).not.toHaveBeenCalled();
       expect(job).toMatchObject({
         status: 'succeeded',
-        filesDiscovered: 15,
+        filesDiscovered: 19,
         filesIndexed: 0,
         chunksWritten: 0,
       });
@@ -444,7 +458,7 @@ describeWithDatabase('document sync', (baseUrl) => {
 
     it('reports new, changed, and removed files without parsing or embedding', async () => {
       const { id, path } = await registerSample();
-      expect(await changesOf(id)).toEqual({ new: 11, changed: 0, removed: 0 });
+      expect(await changesOf(id)).toEqual({ new: 15, changed: 0, removed: 0 });
       await syncAndWait(id);
       expect(await changesOf(id)).toEqual({ new: 0, changed: 0, removed: 0 });
 
@@ -505,6 +519,13 @@ describeWithDatabase('document sync', (baseUrl) => {
         // A zip header with nothing after it: the workbook cannot be read.
         'broken.xlsx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
         'broken.docx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+        'broken.pptx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+        'locked.odt': buildOdt(['Hidden.'], { encrypted: true }),
+        'long.pptx': buildPptx([
+          { body: ['One.'] },
+          { body: ['Two.'] },
+          { body: ['Three.'] },
+        ]),
         // An OLE header: a password-protected Word file.
         'locked.docx': Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]),
         'broken.pdf': Uint8Array.from(Buffer.from('%PDF-1.4\nnot a document')),
@@ -525,7 +546,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         status: 'succeeded',
         filesIndexed: 1,
-        filesFailed: 5,
+        filesFailed: 6,
       });
       expect(byPath(issues)).toEqual([
         {
@@ -535,6 +556,11 @@ describeWithDatabase('document sync', (baseUrl) => {
         },
         {
           relativePath: 'broken.pdf',
+          status: 'failed',
+          reason: 'parse_failed',
+        },
+        {
+          relativePath: 'broken.pptx',
           status: 'failed',
           reason: 'parse_failed',
         },
@@ -556,7 +582,17 @@ describeWithDatabase('document sync', (baseUrl) => {
           reason: 'encrypted',
         },
         {
+          relativePath: 'locked.odt',
+          status: 'skipped',
+          reason: 'encrypted',
+        },
+        {
           relativePath: 'long.pdf',
+          status: 'skipped',
+          reason: 'too-many-pages',
+        },
+        {
+          relativePath: 'long.pptx',
           status: 'skipped',
           reason: 'too-many-pages',
         },

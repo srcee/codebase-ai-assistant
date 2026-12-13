@@ -7,6 +7,10 @@ export type DocumentFormatId =
   | 'xlsx'
   | 'pdf'
   | 'docx'
+  | 'pptx'
+  | 'odt'
+  | 'ods'
+  | 'odp'
   | 'legacy-office';
 
 export interface DocumentFormat {

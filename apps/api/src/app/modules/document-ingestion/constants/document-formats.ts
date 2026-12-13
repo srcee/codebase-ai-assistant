@@ -55,6 +55,32 @@ export const DOCUMENT_FORMATS: readonly DocumentFormat[] = [
     encoding: 'binary',
   },
   {
+    id: 'pptx',
+    // Macro-enabled presentations and templates are read like any other; macros are never run.
+    extensions: ['.pptx', '.pptm', '.potx'],
+    mediaType:
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    encoding: 'binary',
+  },
+  {
+    id: 'odt',
+    extensions: ['.odt'],
+    mediaType: 'application/vnd.oasis.opendocument.text',
+    encoding: 'binary',
+  },
+  {
+    id: 'ods',
+    extensions: ['.ods'],
+    mediaType: 'application/vnd.oasis.opendocument.spreadsheet',
+    encoding: 'binary',
+  },
+  {
+    id: 'odp',
+    extensions: ['.odp'],
+    mediaType: 'application/vnd.oasis.opendocument.presentation',
+    encoding: 'binary',
+  },
+  {
     // Pre-2007 binary Office files are recognized only to skip them as legacy-format, not unsupported-extension.
     id: 'legacy-office',
     extensions: ['.doc', '.xls', '.ppt'],

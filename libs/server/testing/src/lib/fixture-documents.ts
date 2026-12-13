@@ -3,7 +3,9 @@ import { CANARY_SECRET } from '@codebase-ai/shared-testing';
 import { type FixtureFiles, writeFiles } from './fixture-repository';
 import { buildDocx } from './fixture-docx';
 import { CONFLUENCE_PAGE_HTML } from './fixture-html';
+import { buildOdp, buildOds, buildOdt } from './fixture-odf';
 import { buildPdf, type FixturePdfLine } from './fixture-pdf';
+import { buildPptx } from './fixture-pptx';
 import { buildXlsx } from './fixture-workbook';
 import type { Sandbox } from './sandbox';
 
@@ -67,6 +69,31 @@ export const SAMPLE_DOCUMENTS: Readonly<FixtureFiles> = {
     },
   ]),
   'specs/diagram.vsdx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+  'specs/guide.odt': buildOdt([
+    { heading: 'Guide', level: 1 },
+    'Open the project before you start.',
+  ]),
+  'specs/limits.ods': buildOds([
+    {
+      name: 'Limits',
+      rows: [
+        ['Plan', 'Seats', 'Storage'],
+        ['Free', 5, 10],
+        ['Team', 50, 100],
+      ],
+    },
+  ]),
+  'specs/overview.odp': buildOdp([
+    { title: 'Overview', body: ['Plans differ by seats.'] },
+  ]),
+  'specs/slides.pptx': buildPptx([
+    {
+      title: 'Onboarding',
+      body: ['Create the accounts first.'],
+      notes: 'Go slowly.',
+    },
+    { title: 'Access', body: ['Ask the owner for access.'] },
+  ]),
   // Three pages, so the running header and footer are recognized; "Rollbacks" runs over pages 2 and 3.
   'specs/handbook.pdf': buildPdf(
     [1, 2, 3].map((page) => ({

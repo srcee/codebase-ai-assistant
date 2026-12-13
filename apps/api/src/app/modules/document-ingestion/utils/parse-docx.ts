@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { OLE_SIGNATURE } from '../constants/archive-limits';
 import type { ChunkLimits } from '../../ingestion/types/line-range';
 import type { ParseCaps } from '../types/parse-caps';
 import type { ParseResult } from '../types/parse-result';
@@ -13,8 +14,6 @@ const DEFAULT_DOCUMENT = 'word/document.xml';
 /** Only the body, the styles, and the numbering are inflated; comments, notes, headers, footers, and media never are. */
 const WANTED_PART =
   /^(_rels\/\.rels|word\/(document\d*|styles|numbering)\.xml)$/i;
-/** A password-protected Word file is an OLE container that holds the encrypted package, not a zip archive. */
-const OLE_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0];
 
 /**
  * Chunks a Word document (`.docx`, `.docm`, `.dotx`) by its headings, like Markdown, with tables as table
