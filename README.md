@@ -299,10 +299,12 @@ The sections below are for working on the code. Design decisions are recorded in
 
 Requires Node 22+.
 
+The project uses the public npm registry. Keep lockfile tarball URLs public so `npm ci` works outside corporate networks, including GitHub-hosted runners.
+
 ```bash
 npm ci
 cp .env.example .env   # then set POSTGRES_PASSWORD and the matching passwords in the URLs
-npm run db:up          # PostgreSQL + pgvector on 127.0.0.1:5432
+npm run db:up          # PostgreSQL + pgvector on 127.0.0.1:28732
 npm run db:migrate
 npm run start:api      # http://127.0.0.1:3000 (creates .local/api-token.secret on first start)
 npm run start:web      # http://localhost:4200, proxies /api to the API and adds the token
@@ -327,15 +329,17 @@ To call the API by hand, open the `bruno/` folder as a collection in [Bruno](htt
 <details>
 <summary><b>Database</b></summary>
 
-PostgreSQL with pgvector runs in Docker (`docker-compose.yml`), bound to `127.0.0.1`, with data in the named volume `pgdata` and credentials from `.env`.
+PostgreSQL with pgvector runs in Docker (`docker-compose.yml`), bound to `127.0.0.1:28732` by default, with data in the named volume `pgdata` and credentials from `.env`.
 
-| Command                                       | Purpose                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `npm run db:up` / `npm run db:down`           | Start / stop the dev database (data is kept)                      |
-| `npm run db:migrate`                          | Apply migrations (repeatable)                                     |
-| `npm run db:generate`                         | Generate a migration after editing `schema.ts`                    |
-| `npm run db:reset`                            | Delete all local data, then start and migrate a fresh database    |
-| `npm run db:test:up` / `npm run db:test:down` | Start / remove the throwaway test database (port 5433, in memory) |
+| Command                                       | Purpose                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| `npm run db:up` / `npm run db:down`           | Start / stop the dev database (data is kept)                       |
+| `npm run db:migrate`                          | Apply migrations (repeatable)                                      |
+| `npm run db:generate`                         | Generate a migration after editing `schema.ts`                     |
+| `npm run db:reset`                            | Delete all local data, then start and migrate a fresh database     |
+| `npm run db:test:up` / `npm run db:test:down` | Start / remove the throwaway test database (port 28733, in memory) |
+
+The development and test databases default to loopback ports `28732` and `28733`. In existing `.env` files, set `POSTGRES_PORT=28732` and `POSTGRES_TEST_PORT=28733`, then change the ports in `DATABASE_URL` and `TEST_DATABASE_URL` to match, preserving the credentials and database names. Different port values can be used if these ports are occupied. Docker-internal database connections still use port `5432`.
 
 Stage 8 replaced the migrations with a new baseline (decision 0009). A database migrated before Stage 8 fails `npm run db:migrate`; run `npm run db:reset` and index the codebases again.
 
