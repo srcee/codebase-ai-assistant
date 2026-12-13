@@ -4,8 +4,7 @@
       "command": "node",
       "args": ["dist/apps/mcp/main.js"],
       "env": {
-        "CAA_API_URL": "http://127.0.0.1:3000",
-        "CAA_API_TOKEN_FILE": ".local/api-token.secret"
+        "CAA_API_URL": "http://localhost:28731/api"
       }
     }
   }

@@ -156,6 +156,18 @@ const envSchema = z
       .min(64)
       .max(8192)
       .default(512),
+    XLSX_MAX_CELLS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(50_000_000)
+      .default(200_000),
+    ARCHIVE_MAX_UNCOMPRESSED_BYTES: z.coerce
+      .number()
+      .int()
+      .min(1024 * 1024)
+      .max(4 * 1024 * 1024 * 1024)
+      .default(256 * 1024 * 1024),
     INDEXING_EMBED_CONCURRENCY: z.coerce
       .number()
       .int()
@@ -365,6 +377,10 @@ export interface ParsingConfig {
   inlineMaxBytes: number;
   timeoutMs: number;
   workerMaxMemoryMb: number;
+  /** A workbook with more non-empty cells is skipped as too-many-cells. */
+  xlsxMaxCells: number;
+  /** Cap on the uncompressed size of the parts read from a zip-based document (XLSX, later DOCX and ODF). */
+  archiveMaxUncompressedBytes: number;
 }
 
 export interface RetrievalConfig {
@@ -486,6 +502,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       inlineMaxBytes: e.PARSE_INLINE_MAX_BYTES,
       timeoutMs: e.PARSE_TIMEOUT_MS,
       workerMaxMemoryMb: e.PARSE_WORKER_MAX_MEMORY_MB,
+      xlsxMaxCells: e.XLSX_MAX_CELLS,
+      archiveMaxUncompressedBytes: e.ARCHIVE_MAX_UNCOMPRESSED_BYTES,
     },
     indexing: {
       embedConcurrency: e.INDEXING_EMBED_CONCURRENCY,

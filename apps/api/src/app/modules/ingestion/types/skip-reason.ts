@@ -12,6 +12,10 @@ export const SKIP_REASONS = [
   'invalid-encoding',
   'line-too-long',
   'secret-content',
+  // Document parsers (Stage 11 on).
+  'legacy-format',
+  'too-many-cells',
+  'archive-too-large',
 ] as const;
 
 export type SkipReason = (typeof SKIP_REASONS)[number];

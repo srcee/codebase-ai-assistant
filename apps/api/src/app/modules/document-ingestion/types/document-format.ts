@@ -1,4 +1,10 @@
-export type DocumentFormatId = 'markdown' | 'text';
+export type DocumentFormatId =
+  | 'markdown'
+  | 'text'
+  | 'csv'
+  | 'tsv'
+  | 'xlsx'
+  | 'legacy-office';
 
 export interface DocumentFormat {
   id: DocumentFormatId;

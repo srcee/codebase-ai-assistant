@@ -14,4 +14,31 @@ export const DOCUMENT_FORMATS: readonly DocumentFormat[] = [
     mediaType: 'text/plain',
     encoding: 'text',
   },
+  {
+    id: 'csv',
+    extensions: ['.csv'],
+    mediaType: 'text/csv',
+    encoding: 'text',
+  },
+  {
+    id: 'tsv',
+    extensions: ['.tsv'],
+    mediaType: 'text/tab-separated-values',
+    encoding: 'text',
+  },
+  {
+    id: 'xlsx',
+    // Macro-enabled workbooks are read like any other; macros are never run.
+    extensions: ['.xlsx', '.xlsm'],
+    mediaType:
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    encoding: 'binary',
+  },
+  {
+    // Pre-2007 binary Office files are recognized only to skip them as legacy-format, not unsupported-extension.
+    id: 'legacy-office',
+    extensions: ['.doc', '.xls', '.ppt'],
+    mediaType: 'application/octet-stream',
+    encoding: 'binary',
+  },
 ];

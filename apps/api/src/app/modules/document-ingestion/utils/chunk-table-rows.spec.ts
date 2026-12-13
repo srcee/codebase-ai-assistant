@@ -84,4 +84,41 @@ describe('chunkTableRows', () => {
   it('produces no chunk for a table without rows', () => {
     expect(chunkTableRows(table({ rows: [] }), LIMITS)).toEqual([]);
   });
+
+  it('uses given row numbers and the sheet name on the locator', () => {
+    const [chunk] = chunkTableRows(
+      table({ sheet: 'Matrix', rowNumbers: [4, 9] }),
+      LIMITS,
+    );
+    expect(chunk.locator).toMatchObject({
+      sheet: 'Matrix',
+      rowStart: 4,
+      rowEnd: 9,
+    });
+  });
+
+  it('adds one chunk per entity row only when asked', () => {
+    expect(chunkTableRows(table(), LIMITS)).toHaveLength(1);
+    const chunks = chunkTableRows(table({ entityRows: true }), LIMITS);
+    expect(chunks.map((chunk) => chunk.title)).toEqual([
+      'Roles > Permissions',
+      'Roles > Permissions > Reviewer',
+      'Roles > Permissions > Admin',
+    ]);
+    expect(chunks[2].content).toBe(
+      'Roles > Permissions > Admin\n\nRole: Admin\nApprove request: yes\nDelete project: yes',
+    );
+  });
+
+  it('does not repeat a row that already has a chunk of its own', () => {
+    const chunks = chunkTableRows(table({ entityRows: true }), {
+      chunkMaxChars: 80,
+      chunkOverlapChars: 0,
+    });
+    const rowsAlone = chunks.map((chunk) => {
+      const locator = chunk.locator as { rowStart: number; rowEnd: number };
+      return `${locator.rowStart}-${locator.rowEnd}`;
+    });
+    expect(new Set(rowsAlone).size).toBe(rowsAlone.length);
+  });
 });
