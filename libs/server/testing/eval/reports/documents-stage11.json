@@ -1,0 +1,163 @@
+{
+  "label": "documents-stage11",
+  "generatedAt": "2026-12-13T13:06:57.047Z",
+  "questionSetVersion": 2,
+  "questionCount": 42,
+  "config": {
+    "embeddingIdentity": "ollama/bge-m3",
+    "embeddingQueryPrefix": "",
+    "embeddingDocumentPrefix": "",
+    "chunkMaxChars": 2000,
+    "chunkOverlapChars": 200,
+    "chunkingVersion": "markdown-1, text-1, html-1, csv-1, tsv-1, xlsx-1, pdf-1, docx-1, pptx-1, odt-1, ods-1, odp-1, legacy-office-1",
+    "candidateLimit": 40,
+    "rrfK": 60,
+    "hnswEfSearch": 100
+  },
+  "indexing": {
+    "filesDiscovered": 14,
+    "filesIndexed": 14,
+    "filesSkipped": 0,
+    "filesFailed": 0,
+    "chunksWritten": 54,
+    "durationMs": 8564,
+    "coverage": 1
+  },
+  "modes": {
+    "vector": {
+      "recallAt5": 0.9761904761904762,
+      "recallAt10": 1,
+      "mrrAt10": 0.8212301587301586,
+      "latencyP50Ms": 45.3747000000003,
+      "latencyP95Ms": 49.57169999999678,
+      "byCategory": {
+        "role-permission": {
+          "questions": 6,
+          "recallAt10": 1,
+          "mrrAt10": 0.7083333333333334
+        },
+        "table-row": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 0.5916666666666666
+        },
+        "workflow": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 0.9375
+        },
+        "glossary": {
+          "questions": 4,
+          "recallAt10": 1,
+          "mrrAt10": 0.3625
+        },
+        "exact-term": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 0.8666666666666666
+        },
+        "paraphrase": {
+          "questions": 6,
+          "recallAt10": 1,
+          "mrrAt10": 1
+        },
+        "permission-matrix": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 1
+        }
+      },
+      "incomplete": []
+    },
+    "lexical": {
+      "recallAt5": 0.8571428571428571,
+      "recallAt10": 0.9761904761904762,
+      "mrrAt10": 0.7020408163265306,
+      "latencyP50Ms": 3.9558999999972,
+      "latencyP95Ms": 5.361800000002404,
+      "byCategory": {
+        "role-permission": {
+          "questions": 6,
+          "recallAt10": 1,
+          "mrrAt10": 0.4166666666666667
+        },
+        "table-row": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 0.6571428571428571
+        },
+        "workflow": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 0.80625
+        },
+        "glossary": {
+          "questions": 4,
+          "recallAt10": 1,
+          "mrrAt10": 0.22916666666666663
+        },
+        "exact-term": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 1
+        },
+        "paraphrase": {
+          "questions": 6,
+          "recallAt10": 0.8333333333333334,
+          "mrrAt10": 0.6388888888888888
+        },
+        "permission-matrix": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 0.9375
+        }
+      },
+      "incomplete": ["paraphrase-04"]
+    },
+    "hybrid": {
+      "recallAt5": 0.9285714285714286,
+      "recallAt10": 1,
+      "mrrAt10": 0.7573696145124716,
+      "latencyP50Ms": 47.600900000001275,
+      "latencyP95Ms": 52.43830000000162,
+      "byCategory": {
+        "role-permission": {
+          "questions": 6,
+          "recallAt10": 1,
+          "mrrAt10": 0.47222222222222227
+        },
+        "table-row": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 0.7333333333333333
+        },
+        "workflow": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 0.8125
+        },
+        "glossary": {
+          "questions": 4,
+          "recallAt10": 1,
+          "mrrAt10": 0.4107142857142857
+        },
+        "exact-term": {
+          "questions": 5,
+          "recallAt10": 1,
+          "mrrAt10": 0.9
+        },
+        "paraphrase": {
+          "questions": 6,
+          "recallAt10": 1,
+          "mrrAt10": 0.7777777777777777
+        },
+        "permission-matrix": {
+          "questions": 8,
+          "recallAt10": 1,
+          "mrrAt10": 1
+        }
+      },
+      "incomplete": []
+    }
+  }
+}

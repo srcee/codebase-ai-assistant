@@ -11,6 +11,7 @@ export const DOCUMENT_QUESTION_CATEGORIES = [
   'glossary',
   'exact-term',
   'paraphrase',
+  'permission-matrix',
 ] as const;
 
 const documentExpectation = z.object({
@@ -37,7 +38,7 @@ const documentQuestionSet = z.object({
 export type DocumentQuestionSet = z.infer<typeof documentQuestionSet>;
 
 export const DOCUMENT_EVAL_FOLDER = 'documents';
-export const DOCUMENT_QUESTIONS_FILE = 'questions.v1.json';
+export const DOCUMENT_QUESTIONS_FILE = 'questions.v2.json';
 
 export function loadDocumentQuestionSet(
   root = evalRoot(),

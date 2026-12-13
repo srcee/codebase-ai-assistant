@@ -1,0 +1,6 @@
+Task,Owner,Admin,Warehouse Lead,Picker,Courier
+Accept a return,yes,yes,yes,no,yes
+Refund a return,yes,yes,no,no,no
+Scrap damaged goods,yes,yes,yes,no,no
+Restock returned items,yes,yes,yes,yes,no
+Escalate a customer dispute,yes,yes,no,no,no

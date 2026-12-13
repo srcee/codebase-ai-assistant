@@ -29,7 +29,7 @@
 
 ## Stage 14b — PowerPoint and OpenDocument
 
-**Status:** Done except RTF, which is left out. `.pptx`, `.pptm`, `.potx`, `.odt`, `.ods`, and `.odp` files in folder and upload collections are read from their packages with `fflate` and `saxes`, like workbooks and Word files.
+**Status:** Done (PR #41) except RTF, which is left out. `.pptx`, `.pptm`, `.potx`, `.odt`, `.ods`, and `.odp` files in folder and upload collections are read from their packages with `fflate` and `saxes`, like workbooks and Word files.
 
 **Decision:** [0024 Presentations and OpenDocument](decisions/0024-presentations-and-opendocument.md)
 
