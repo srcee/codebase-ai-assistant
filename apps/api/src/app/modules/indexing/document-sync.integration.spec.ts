@@ -224,8 +224,8 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         id: started.id,
         status: 'succeeded',
-        filesDiscovered: 14,
-        filesIndexed: 7,
+        filesDiscovered: 15,
+        filesIndexed: 8,
         filesSkipped: 7,
         filesFailed: 0,
       });
@@ -290,6 +290,12 @@ describeWithDatabase('document sync', (baseUrl) => {
             'table_rows',
           ],
           ['Roles > Permission matrix', 'prose', 'section'],
+          // The Word document: sections, the list, and the table with one chunk per role.
+          ['Requirements', 'prose', 'section'],
+          ['Requirements > Approvals', 'prose', 'section'],
+          ['Requirements > Approvals', 'table_rows', 'table_rows'],
+          ['Requirements > Approvals > Reviewer', 'table_rows', 'table_rows'],
+          ['Requirements > Approvals > Admin', 'table_rows', 'table_rows'],
           // The PDF: a section per heading, found by font size.
           ['Handbook', 'prose', 'section'],
           ['Handbook > Releases', 'prose', 'section'],
@@ -347,6 +353,7 @@ describeWithDatabase('document sync', (baseUrl) => {
         ['specs/handbook.pdf', 'pdf', 'pdf-1'],
         ['specs/matrix.xlsx', 'xlsx', 'xlsx-1'],
         ['specs/permissions.csv', 'csv', 'csv-1'],
+        ['specs/requirements.docx', 'docx', 'docx-1'],
         ['specs/roles.md', 'markdown', 'markdown-1'],
         ['specs/workflows.md', 'markdown', 'markdown-1'],
       ]);
@@ -400,7 +407,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(embedBatch).not.toHaveBeenCalled();
       expect(job).toMatchObject({
         status: 'succeeded',
-        filesDiscovered: 14,
+        filesDiscovered: 15,
         filesIndexed: 0,
         chunksWritten: 0,
       });
@@ -437,7 +444,7 @@ describeWithDatabase('document sync', (baseUrl) => {
 
     it('reports new, changed, and removed files without parsing or embedding', async () => {
       const { id, path } = await registerSample();
-      expect(await changesOf(id)).toEqual({ new: 10, changed: 0, removed: 0 });
+      expect(await changesOf(id)).toEqual({ new: 11, changed: 0, removed: 0 });
       await syncAndWait(id);
       expect(await changesOf(id)).toEqual({ new: 0, changed: 0, removed: 0 });
 
@@ -497,6 +504,9 @@ describeWithDatabase('document sync', (baseUrl) => {
         'exit.md': `# Exit\n\n${PARSE_WORKER_MARKERS.exit}\n`,
         // A zip header with nothing after it: the workbook cannot be read.
         'broken.xlsx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+        'broken.docx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+        // An OLE header: a password-protected Word file.
+        'locked.docx': Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]),
         'broken.pdf': Uint8Array.from(Buffer.from('%PDF-1.4\nnot a document')),
         'encrypted.pdf': buildPdf([{ lines: ['Hidden.'] }], {
           encrypted: true,
@@ -515,9 +525,14 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         status: 'succeeded',
         filesIndexed: 1,
-        filesFailed: 4,
+        filesFailed: 5,
       });
       expect(byPath(issues)).toEqual([
+        {
+          relativePath: 'broken.docx',
+          status: 'failed',
+          reason: 'parse_failed',
+        },
         {
           relativePath: 'broken.pdf',
           status: 'failed',
@@ -535,6 +550,11 @@ describeWithDatabase('document sync', (baseUrl) => {
         },
         { relativePath: 'exit.md', status: 'failed', reason: 'parse_crashed' },
         { relativePath: 'hang.md', status: 'failed', reason: 'parse_timeout' },
+        {
+          relativePath: 'locked.docx',
+          status: 'skipped',
+          reason: 'encrypted',
+        },
         {
           relativePath: 'long.pdf',
           status: 'skipped',

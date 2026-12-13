@@ -2,7 +2,7 @@
 
 **Goal:** Index HTML exports of wiki and knowledge-base pages with heading-aware chunks and tables.
 
-**Status:** Done except task 6 (zip upload): HTML pages in folder and upload collections are chunked by heading, with tables, lists, and code kept whole and page chrome left out. A zip of an export is not unpacked; its folder is.
+**Status:** Done (PR #39) except task 6 (zip upload): HTML pages in folder and upload collections are chunked by heading, with tables, lists, and code kept whole and page chrome left out. A zip of an export is not unpacked; its folder is.
 
 **Decision:** [0022 HTML documents](decisions/0022-html-documents.md)
 

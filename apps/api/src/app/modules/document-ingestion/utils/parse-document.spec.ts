@@ -1,5 +1,5 @@
 import { CANARY_SECRET } from '@codebase-ai/shared-testing';
-import { buildPdf } from '@codebase-ai/server-testing';
+import { buildDocx, buildPdf } from '@codebase-ai/server-testing';
 import { zipSync } from 'fflate';
 import type { DocumentFormatId } from '../types/document-format';
 import { parseDocument } from './parse-document';
@@ -130,6 +130,21 @@ describe('parseDocument', () => {
     ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
     await expect(
       parse('html', encode(`<h1>Setup</h1>\nTOKEN=${CANARY_SECRET}\n`)),
+    ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
+  });
+
+  it('parses a Word document by its headings and scans its text for secrets', async () => {
+    await expect(
+      parse(
+        'docx',
+        buildDocx([{ text: 'Roles', style: 'Heading1' }, 'Reviewers approve.']),
+      ),
+    ).resolves.toMatchObject({
+      kind: 'chunks',
+      chunks: [{ locator: { kind: 'section', headingPath: ['Roles'] } }],
+    });
+    await expect(
+      parse('docx', buildDocx([`TOKEN=${CANARY_SECRET}`])),
     ).resolves.toEqual({ kind: 'skipped', reason: 'secret-content' });
   });
 

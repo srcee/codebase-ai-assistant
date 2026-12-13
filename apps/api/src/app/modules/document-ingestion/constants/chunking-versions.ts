@@ -11,5 +11,6 @@ export const DOCUMENT_CHUNKING_VERSIONS: Readonly<
   tsv: 'tsv-1',
   xlsx: 'xlsx-1',
   pdf: 'pdf-1',
+  docx: 'docx-1',
   'legacy-office': 'legacy-office-1',
 };

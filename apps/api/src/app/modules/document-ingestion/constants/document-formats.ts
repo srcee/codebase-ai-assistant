@@ -47,6 +47,14 @@ export const DOCUMENT_FORMATS: readonly DocumentFormat[] = [
     encoding: 'binary',
   },
   {
+    id: 'docx',
+    // Macro-enabled documents and templates are read like any other; macros are never run.
+    extensions: ['.docx', '.docm', '.dotx'],
+    mediaType:
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    encoding: 'binary',
+  },
+  {
     // Pre-2007 binary Office files are recognized only to skip them as legacy-format, not unsupported-extension.
     id: 'legacy-office',
     extensions: ['.doc', '.xls', '.ppt'],
