@@ -6,21 +6,25 @@ describe('documentFormatFor', () => {
     ['README.MD', 'markdown'],
     ['guides/setup.markdown', 'markdown'],
     ['notes/glossary.txt', 'text'],
+    ['matrix/roles.csv', 'csv'],
+    ['export.TSV', 'tsv'],
+    ['matrix.xlsx', 'xlsx'],
+    ['macros.xlsm', 'xlsx'],
+    ['old/spec.doc', 'legacy-office'],
+    ['old/matrix.xls', 'legacy-office'],
+    ['old/deck.ppt', 'legacy-office'],
   ])('maps %s to %s', (path, id) => {
     expect(documentFormatFor(path)?.id).toBe(id);
   });
 
-  it.each([
-    'roles.pdf',
-    'matrix.xlsx',
-    'logo.png',
-    'Makefile',
-    'archive.md.zip',
-  ])('has no parser for %s', (path) => {
-    expect(documentFormatFor(path)).toBeUndefined();
-  });
+  it.each(['roles.pdf', 'logo.png', 'Makefile', 'archive.md.zip'])(
+    'has no parser for %s',
+    (path) => {
+      expect(documentFormatFor(path)).toBeUndefined();
+    },
+  );
 
-  it('parses text formats inline and names their media type', () => {
+  it('parses text formats inline and workbooks in a worker', () => {
     expect(documentFormatFor('a.md')).toMatchObject({
       encoding: 'text',
       mediaType: 'text/markdown',
@@ -29,5 +33,10 @@ describe('documentFormatFor', () => {
       encoding: 'text',
       mediaType: 'text/plain',
     });
+    expect(documentFormatFor('a.csv')).toMatchObject({
+      encoding: 'text',
+      mediaType: 'text/csv',
+    });
+    expect(documentFormatFor('a.xlsx')).toMatchObject({ encoding: 'binary' });
   });
 });

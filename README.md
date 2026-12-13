@@ -102,7 +102,7 @@ TypeScript and JavaScript are chunked by symbol, 40+ other languages by lines. I
 
 ### 📚 Documents and projects
 
-Index Markdown and text documentation from a folder or by upload, split by heading with tables kept intact. Group repositories and docs into projects and ask across all of them at once. A project is also the unit of privacy.
+Index Markdown, text, CSV/TSV, and Excel (`.xlsx`) documentation from a folder or by upload, split by heading with tables kept intact and spreadsheet rows cited by sheet and row. Group repositories and docs into projects and ask across all of them at once. A project is also the unit of privacy.
 
 </td>
 </tr>
@@ -299,10 +299,12 @@ The sections below are for working on the code. Design decisions are recorded in
 
 Requires Node 22+.
 
+The project uses the public npm registry. Keep lockfile tarball URLs public so `npm ci` works outside corporate networks, including GitHub-hosted runners.
+
 ```bash
 npm ci
 cp .env.example .env   # then set POSTGRES_PASSWORD and the matching passwords in the URLs
-npm run db:up          # PostgreSQL + pgvector on 127.0.0.1:5432
+npm run db:up          # PostgreSQL + pgvector on 127.0.0.1:28732
 npm run db:migrate
 npm run start:api      # http://127.0.0.1:3000 (creates .local/api-token.secret on first start)
 npm run start:web      # http://localhost:4200, proxies /api to the API and adds the token
@@ -327,15 +329,17 @@ To call the API by hand, open the `bruno/` folder as a collection in [Bruno](htt
 <details>
 <summary><b>Database</b></summary>
 
-PostgreSQL with pgvector runs in Docker (`docker-compose.yml`), bound to `127.0.0.1`, with data in the named volume `pgdata` and credentials from `.env`.
+PostgreSQL with pgvector runs in Docker (`docker-compose.yml`), bound to `127.0.0.1:28732` by default, with data in the named volume `pgdata` and credentials from `.env`.
 
-| Command                                       | Purpose                                                           |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| `npm run db:up` / `npm run db:down`           | Start / stop the dev database (data is kept)                      |
-| `npm run db:migrate`                          | Apply migrations (repeatable)                                     |
-| `npm run db:generate`                         | Generate a migration after editing `schema.ts`                    |
-| `npm run db:reset`                            | Delete all local data, then start and migrate a fresh database    |
-| `npm run db:test:up` / `npm run db:test:down` | Start / remove the throwaway test database (port 5433, in memory) |
+| Command                                       | Purpose                                                            |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| `npm run db:up` / `npm run db:down`           | Start / stop the dev database (data is kept)                       |
+| `npm run db:migrate`                          | Apply migrations (repeatable)                                      |
+| `npm run db:generate`                         | Generate a migration after editing `schema.ts`                     |
+| `npm run db:reset`                            | Delete all local data, then start and migrate a fresh database     |
+| `npm run db:test:up` / `npm run db:test:down` | Start / remove the throwaway test database (port 28733, in memory) |
+
+The development and test databases default to loopback ports `28732` and `28733`. In existing `.env` files, set `POSTGRES_PORT=28732` and `POSTGRES_TEST_PORT=28733`, then change the ports in `DATABASE_URL` and `TEST_DATABASE_URL` to match, preserving the credentials and database names. Different port values can be used if these ports are occupied. Docker-internal database connections still use port `5432`.
 
 Stage 8 replaced the migrations with a new baseline (decision 0009). A database migrated before Stage 8 fails `npm run db:migrate`; run `npm run db:reset` and index the codebases again.
 
@@ -420,7 +424,7 @@ The `ingestion` module turns a registered repository into chunks. It has no endp
 - `FileDiscoveryService.discover(canonicalPath)` walks the repository in a stable order and yields one entry per file or excluded directory: `included` (language, size, SHA-256 of the raw bytes, decoded text) or `skipped` with a reason. Links and junctions are never followed.
 - `ChunkingService.chunk(file)` returns chunks with `relativePath`, `language`, `symbolName?`, 1-based inclusive `startLine` and `endLine`, `content`, a SHA-256 `chunkHash`, and `searchTerms` (the distinct lower-case words of the chunk plus the parts of camelCase words, stored in `chunks.search_terms` because Postgres keeps text such as `this.userService.findOne` as one lexeme; this is what lets full-text search match `find` or `user`). `CHUNKING_VERSION` identifies the algorithm.
 - Languages are defined once in `ingestion/constants/languages.ts`: an id, its extensions, optional exact filenames (`Dockerfile`, `Makefile`), and a chunking strategy. TypeScript and JavaScript are chunked by symbol; every other language (Python, Go, Java, Kotlin, Scala, Rust, C#, C, C++, Swift, Dart, Ruby, PHP, Perl, Lua, R, Julia, Elixir, Erlang, Haskell, Clojure, Zig, shell, PowerShell, SQL, HTML, CSS/SCSS/Less, Vue, Svelte, GraphQL, Protobuf, Terraform, Dockerfile, Makefile, plus JSON and Markdown) is chunked by whole lines. YAML, TOML, INI, `.properties`, XML, and `.env` are deliberately not indexed because they commonly hold unquoted secrets. To add a language, add one entry to that list; a new symbol-aware chunker is only needed for better chunk boundaries.
-- Skip reasons: `symlink`, `excluded-path` (VCS, dependencies, build output, caches, lockfiles, minified bundles, binaries, archives), `secret-filename` (`.env*`, keys, certificates, `id_rsa*`, credentials files), `custom-exclusion`, `gitignored`, `unsupported-extension`, `too-large`, `total-size-limit`, `unreadable`, `binary`, `invalid-encoding`, `line-too-long`, `secret-content`.
+- Skip reasons: `symlink`, `excluded-path` (VCS, dependencies, build output, caches, lockfiles, minified bundles, binaries, archives), `secret-filename` (`.env*`, keys, certificates, `id_rsa*`, credentials files), `custom-exclusion`, `gitignored`, `unsupported-extension`, `too-large`, `total-size-limit`, `unreadable`, `binary`, `invalid-encoding`, `line-too-long`, `secret-content`; document parsers add `legacy-format`, `too-many-cells`, and `archive-too-large`.
 - Skip reasons are the only trace of a skipped file. Content, matches, and paths are never logged.
 - Failure modes: discovery throws `PathRejectedError` when the root is outside the allowed roots or no longer a repository, and `RepositoryRootChangedError` when the root is unreadable or resolves to a different path than the one registered (for example it was replaced by a link). Neither message contains a path.
 - The secret scan is deliberately conservative and favors skipping: documentation or tests that contain token-like examples can be skipped as `secret-content`.
@@ -520,10 +524,12 @@ A document collection is product documentation (specs, permission matrices, wiki
 | `GET /document-collections/:id/changes`           |                                                                                          | `200` `{ new, changed, removed }`, found by hashing without parsing or embedding                                    |
 | `GET /document-collections/:id/index-jobs/latest` |                                                                                          | `200` with `{ job, issues }`, as for codebases                                                                      |
 
-- Markdown (`.md`, `.markdown`) is split by headings: each chunk is titled with its heading path (`Roles > Reviewer > Permissions`), has a `section` locator, and never crosses a heading. Tables become `table_rows` chunks with every row written as `Header: value` lines. Text before the first heading, front matter, and plain text (`.txt`) get a `lines` locator. Other formats are skipped as `unsupported-extension` (binaries such as PDF and images as `excluded-path`) until later stages add them.
+- Markdown (`.md`, `.markdown`) is split by headings: each chunk is titled with its heading path (`Roles > Reviewer > Permissions`), has a `section` locator, and never crosses a heading. Tables become `table_rows` chunks with every row written as `Header: value` lines. Text before the first heading, front matter, and plain text (`.txt`) get a `lines` locator.
+- CSV (`.csv`, delimiter detected among `,` `;` tab `|`) and TSV (`.tsv`) are one table each; a file that is not valid UTF-8 is read as Windows-1252, as Excel writes it. Excel workbooks (`.xlsx`, `.xlsm`) become one table per worksheet, titled by the sheet name (hidden sheets are marked `(hidden)`), with formula cells read from the value Excel cached; formulas and macros are never run, and dates are written as `YYYY-MM-DD`. The first non-empty row is the header, empty rows are left out, and locators carry the source row numbers and, for workbooks, the `sheet`. When the first column names one entity per row (a role, a permission), each row also gets a chunk of its own titled by that name, so "what can a Reviewer do?" finds the row. Table rows pass the secret scan cell by cell. See [decision 0020](docs/decisions/0020-spreadsheets-and-binary-parsers.md).
+- Pre-2007 Office files (`.doc`, `.xls`, `.ppt`) are skipped as `legacy-format`: save them as `.docx`, `.xlsx`, or `.pptx`. A workbook with more than `XLSX_MAX_CELLS` non-empty cells (default 200000) is skipped as `too-many-cells`, and one whose parts would inflate past `ARCHIVE_MAX_UNCOMPRESSED_BYTES` (default 256 MiB) as `archive-too-large`. Other formats are skipped as `unsupported-extension` (binaries such as PDF and images as `excluded-path`) until later stages add them.
 - Discovery uses the exclusion rules of code ingestion: secret filenames, built-in exclusions, `INGEST_EXCLUDE_PATTERNS`, and `.gitignore`. A file over `DOCUMENT_MAX_BYTES` is skipped as `too-large`. Binary content, invalid UTF-8, and secret-like content are skipped after hashing (`binary`, `invalid-encoding`, `secret-content`) and are not parsed again while unchanged.
 - A sync reads and hashes every file. A file is unchanged when its SHA-256, embedding identity, and format chunking version match; unchanged files are not parsed, and chunks with a known hash reuse their vector, so renames cost no embedding calls. Rows of removed files are deleted at the end of the run.
-- Parsing runs in a pool of worker threads (`PARSE_WORKERS`, default `min(cores - 1, 4)`). Text files up to `PARSE_INLINE_MAX_BYTES` are parsed in the API thread. A parse that exceeds `PARSE_TIMEOUT_MS` or `PARSE_WORKER_MAX_MEMORY_MB`, or crashes its worker, fails that file only (`parse_timeout`, `parse_crashed`, `parse_failed`); the worker is replaced and the job continues. Workers have no database, network, inference, or logger; lint enforces this.
+- Parsing runs in a pool of worker threads (`PARSE_WORKERS`, default `min(cores - 1, 4)`). Text files up to `PARSE_INLINE_MAX_BYTES` are parsed in the API thread; workbooks always go to a worker. A parse that exceeds `PARSE_TIMEOUT_MS` or `PARSE_WORKER_MAX_MEMORY_MB`, or crashes its worker, fails that file only (`parse_timeout`, `parse_crashed`, `parse_failed`); the worker is replaced and the job continues. Workers have no database, network, inference, or logger; lint enforces this.
 - Uploads: each file is streamed to `DATA_DIR/tmp` while it is hashed, then moved to `DATA_DIR/blobs/sha256/<first two hex>/<hash>`; identical content is stored once. The `path` field is the document's logical path inside the collection: backslashes become `/`, and `..`, absolute paths, drive letters, control characters, and paths over 512 characters are rejected. Paths are unique per collection ignoring case. A secret filename (`secret-filename`), an unsupported format (`unsupported-extension`), or a file over `DOCUMENT_MAX_BYTES` (`too-large`) is skipped and listed with its reason; the format comes from the extension, never the client's content type. The same path with the same content is `unchanged` and starts no job; new content re-indexes only that document. Stored originals are re-checked against their hash before parsing.
 - `UPLOAD_MAX_FILES` (default 100) caps the files in one request, so a folder goes in batches. Only the last batch carries `?complete=true`, which starts one index job, so a large folder is indexed once. Upload and file delete are refused (`409`) while the source has an active index job.
 - Code uploads follow the same flow with a code repository: `POST /projects/:id/sources` with `{ kind: 'code_repository', origin: 'upload', name }` creates the source, and its files go to `POST /sources/:id/files`. Code is read from the content store with the exclusions, secret filenames, `.gitignore` rules found in the upload, chunking, and limits (`INGEST_MAX_FILE_BYTES`, `INGEST_MAX_TOTAL_BYTES`) of a linked folder. Built-in and custom excluded folders (`node_modules`, `dist`, `.git`) are skipped on arrival as `excluded-path`; a `.gitignore` is kept and its rules apply when the files are indexed. A change of the embedding identity or of `CHUNKING_VERSION` re-indexes an uploaded source from its stored originals on the next re-index, without uploading again.

@@ -9,18 +9,33 @@ describe('handleParseRequest', () => {
     format: 'markdown' as const,
     bytes: new TextEncoder().encode('# Roles\n\nText.\n'),
     limits: { chunkMaxChars: 2000, chunkOverlapChars: 200 },
+    caps: { maxCells: 1000, maxUncompressedBytes: 1024 * 1024 },
   };
 
-  it('returns the parse result', () => {
-    expect(handleParseRequest(request)).toMatchObject({ kind: 'chunks' });
+  it('returns the parse result', async () => {
+    await expect(handleParseRequest(request)).resolves.toMatchObject({
+      kind: 'chunks',
+    });
   });
 
-  it('turns a parser exception into a failure code without its message', () => {
-    jest.spyOn(parsing, 'parseDocument').mockImplementation(() => {
-      throw new Error(`parser quoted ${CANARY_SECRET}`);
-    });
-    const result = handleParseRequest(request);
-    expect(result).toEqual({ kind: 'failed', code: 'parse_failed' });
-    expect(JSON.stringify(result)).not.toContain(CANARY_SECRET);
-  });
+  it.each([
+    [
+      'throws',
+      () => {
+        throw new Error(`parser quoted ${CANARY_SECRET}`);
+      },
+    ],
+    [
+      'rejects',
+      () => Promise.reject(new Error(`parser quoted ${CANARY_SECRET}`)),
+    ],
+  ])(
+    'turns a parser that %s into a failure code without its message',
+    async (_, implementation) => {
+      jest.spyOn(parsing, 'parseDocument').mockImplementation(implementation);
+      const result = await handleParseRequest(request);
+      expect(result).toEqual({ kind: 'failed', code: 'parse_failed' });
+      expect(JSON.stringify(result)).not.toContain(CANARY_SECRET);
+    },
+  );
 });

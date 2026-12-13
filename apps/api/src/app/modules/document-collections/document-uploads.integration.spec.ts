@@ -206,7 +206,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
         { path: 'specs/roles.md', content: markdown('Roles', role) },
         { path: 'notes\\glossary.txt', content: `${word()}\n` },
         { path: '.env', content: `TOKEN=${CANARY_SECRET}` },
-        { path: 'specs/matrix.xlsx', content: 'binary' },
+        { path: 'specs/diagram.vsdx', content: 'binary' },
       ]);
 
       expect(
@@ -215,7 +215,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
       expect(response.unchanged).toEqual([]);
       expect(response.skipped).toEqual([
         { logicalPath: '.env', reason: 'secret-filename' },
-        { logicalPath: 'specs/matrix.xlsx', reason: 'unsupported-extension' },
+        { logicalPath: 'specs/diagram.vsdx', reason: 'unsupported-extension' },
       ]);
       expect(response.job).toMatchObject({ sourceId: id });
       assertNotLeaked(response, dataDir, CANARY_SECRET);
@@ -358,7 +358,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
         create,
       );
       await documentFactory.create(
-        { sourceId: id, logicalPath: 'legacy.xlsx', sizeBytes: 1 },
+        { sourceId: id, logicalPath: 'legacy.vsdx', sizeBytes: 1 },
         create,
       );
       await api().post(`/document-collections/${id}/sync`).expect(202);
@@ -370,7 +370,7 @@ describeWithDatabase('document uploads', (baseUrl) => {
         expect.arrayContaining([
           { relativePath: 'big.md', status: 'skipped', reason: 'too-large' },
           {
-            relativePath: 'legacy.xlsx',
+            relativePath: 'legacy.vsdx',
             status: 'skipped',
             reason: 'unsupported-extension',
           },

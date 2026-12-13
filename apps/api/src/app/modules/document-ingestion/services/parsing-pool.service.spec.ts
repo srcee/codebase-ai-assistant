@@ -19,6 +19,7 @@ const request = (text: string): ParseRequest => ({
   format: 'markdown',
   bytes: new TextEncoder().encode(text),
   limits: LIMITS,
+  caps: { maxCells: 1000, maxUncompressedBytes: 1024 * 1024 },
 });
 
 describe('ParsingPoolService', () => {
