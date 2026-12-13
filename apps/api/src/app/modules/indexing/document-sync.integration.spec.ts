@@ -222,9 +222,9 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         id: started.id,
         status: 'succeeded',
-        filesDiscovered: 9,
-        filesIndexed: 3,
-        filesSkipped: 6,
+        filesDiscovered: 12,
+        filesIndexed: 5,
+        filesSkipped: 7,
         filesFailed: 0,
       });
       expect(byPath(issues)).toEqual([
@@ -250,9 +250,14 @@ describeWithDatabase('document sync', (baseUrl) => {
           reason: 'secret-content',
         },
         {
-          relativePath: 'specs/matrix.xlsx',
+          relativePath: 'specs/diagram.vsdx',
           status: 'skipped',
           reason: 'unsupported-extension',
+        },
+        {
+          relativePath: 'specs/legacy.doc',
+          status: 'skipped',
+          reason: 'legacy-format',
         },
       ]);
 
@@ -268,8 +273,26 @@ describeWithDatabase('document sync', (baseUrl) => {
           ['Roles > Reviewer', 'prose', 'section'],
           ['Roles > Reviewer > Permissions', 'table_rows', 'table_rows'],
           ['Workflows > Approval', 'prose', 'section'],
+          // The workbook sheet, then one chunk per role.
+          ['Matrix', 'table_rows', 'table_rows'],
+          ['Matrix > Reviewer', 'table_rows', 'table_rows'],
+          ['Matrix > Admin', 'table_rows', 'table_rows'],
+          // The CSV table, then one chunk per permission.
+          [null, 'table_rows', 'table_rows'],
+          ['Approve request', 'table_rows', 'table_rows'],
+          ['Delete project', 'table_rows', 'table_rows'],
         ].sort(),
       );
+      expect(
+        chunks.find((chunk) => chunk.title === 'Matrix > Admin')?.locator,
+      ).toEqual({
+        kind: 'table_rows',
+        sheet: 'Matrix',
+        tableIndex: 1,
+        rowStart: 3,
+        rowEnd: 3,
+        columns: ['Role', 'Publish release', 'Archive project'],
+      });
       const files = await filesOf(id);
       expect(
         files
@@ -282,6 +305,8 @@ describeWithDatabase('document sync', (baseUrl) => {
           .sort(),
       ).toEqual([
         ['notes/glossary.txt', 'text', 'text-1'],
+        ['specs/matrix.xlsx', 'xlsx', 'xlsx-1'],
+        ['specs/permissions.csv', 'csv', 'csv-1'],
         ['specs/roles.md', 'markdown', 'markdown-1'],
         ['specs/workflows.md', 'markdown', 'markdown-1'],
       ]);
@@ -335,7 +360,7 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(embedBatch).not.toHaveBeenCalled();
       expect(job).toMatchObject({
         status: 'succeeded',
-        filesDiscovered: 9,
+        filesDiscovered: 12,
         filesIndexed: 0,
         chunksWritten: 0,
       });
@@ -372,7 +397,7 @@ describeWithDatabase('document sync', (baseUrl) => {
 
     it('reports new, changed, and removed files without parsing or embedding', async () => {
       const { id, path } = await registerSample();
-      expect(await changesOf(id)).toEqual({ new: 5, changed: 0, removed: 0 });
+      expect(await changesOf(id)).toEqual({ new: 8, changed: 0, removed: 0 });
       await syncAndWait(id);
       expect(await changesOf(id)).toEqual({ new: 0, changed: 0, removed: 0 });
 
@@ -429,6 +454,8 @@ describeWithDatabase('document sync', (baseUrl) => {
         'good.md': '# Good\n\nIndexed.\n',
         'hang.md': `# Hang\n\n${PARSE_WORKER_MARKERS.hang}\n`,
         'exit.md': `# Exit\n\n${PARSE_WORKER_MARKERS.exit}\n`,
+        // A zip header with nothing after it: the workbook cannot be read.
+        'broken.xlsx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
       });
       const id = await registerFolder(path);
 
@@ -437,9 +464,14 @@ describeWithDatabase('document sync', (baseUrl) => {
       expect(job).toMatchObject({
         status: 'succeeded',
         filesIndexed: 1,
-        filesFailed: 2,
+        filesFailed: 3,
       });
       expect(byPath(issues)).toEqual([
+        {
+          relativePath: 'broken.xlsx',
+          status: 'failed',
+          reason: 'parse_failed',
+        },
         { relativePath: 'exit.md', status: 'failed', reason: 'parse_crashed' },
         { relativePath: 'hang.md', status: 'failed', reason: 'parse_timeout' },
       ]);

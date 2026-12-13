@@ -11,7 +11,9 @@ export function formatLocator(locator: Locator): string {
     case 'page':
       return `page ${locator.page}`;
     case 'table_rows':
-      return `rows ${locator.rowStart}-${locator.rowEnd}`;
+      return locator.sheet === undefined
+        ? `rows ${locator.rowStart}-${locator.rowEnd}`
+        : `${locator.sheet}, rows ${locator.rowStart}-${locator.rowEnd}`;
     case 'schema_entity':
       return locator.entity;
     case 'image':

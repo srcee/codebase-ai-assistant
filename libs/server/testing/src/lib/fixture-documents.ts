@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { CANARY_SECRET } from '@codebase-ai/shared-testing';
 import { type FixtureFiles, writeFiles } from './fixture-repository';
+import { buildXlsx } from './fixture-workbook';
 import type { Sandbox } from './sandbox';
 
 export const ROLES_DOCUMENT = [
@@ -32,7 +33,21 @@ export const SAMPLE_DOCUMENTS: Readonly<FixtureFiles> = {
   'notes/glossary.txt':
     'Change request: a proposed edit to a project.\n\nRelease: a published version.\n',
   'notes/leaked.md': `# Setup\n\nTOKEN=${CANARY_SECRET}\n`,
-  'specs/matrix.xlsx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+  // An OLE header: pre-2007 Word files are skipped as legacy-format.
+  'specs/legacy.doc': Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1]),
+  'specs/diagram.vsdx': Uint8Array.from([0x50, 0x4b, 0x03, 0x04]),
+  'specs/matrix.xlsx': buildXlsx([
+    {
+      name: 'Matrix',
+      rows: [
+        ['Role', 'Publish release', 'Archive project'],
+        ['Reviewer', 'no', 'no'],
+        ['Admin', 'yes', 'yes'],
+      ],
+    },
+  ]),
+  'specs/permissions.csv':
+    'Permission,Reviewer,Admin\nApprove request,yes,yes\nDelete project,no,yes\n',
   'specs/roles.md': ROLES_DOCUMENT,
   'specs/workflows.md':
     '# Workflows\n\n## Approval\n\nA change request needs one approval before release.\n',

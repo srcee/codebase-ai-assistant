@@ -36,14 +36,18 @@ const files = corpusFiles().map((path) =>
   relative(corpusRoot, path).split(sep).join('/'),
 );
 
-const { ingestion } = testConfig();
-const chunksOf = (path: string) => {
-  const result = parseDocument({
+const { ingestion, parsing } = testConfig();
+const chunksOf = async (path: string) => {
+  const result = await parseDocument({
     format: (documentFormatFor(path) as DocumentFormat).id,
     bytes: readFileSync(join(corpusRoot, ...path.split('/'))),
     limits: {
       chunkMaxChars: ingestion.chunkMaxChars,
       chunkOverlapChars: ingestion.chunkOverlapChars,
+    },
+    caps: {
+      maxCells: parsing.xlsxMaxCells,
+      maxUncompressedBytes: parsing.archiveMaxUncompressedBytes,
     },
   });
   return result.kind === 'chunks' ? result.chunks : [];
@@ -67,10 +71,10 @@ describe('document evaluation question set', () => {
     );
   });
 
-  it('points every expected locator at a chunk that contains its anchor', () => {
+  it('points every expected locator at a chunk that contains its anchor', async () => {
     for (const question of set.questions) {
       for (const expected of question.expected) {
-        const found = chunksOf(expected.path).some(
+        const found = (await chunksOf(expected.path)).some(
           (chunk) =>
             hitsTarget(
               { relativePath: expected.path, locator: chunk.locator },
@@ -128,14 +132,14 @@ describe('document evaluation corpus', () => {
 
   it.each(files)(
     '%s is a supported format, contains no secret-like text, and chunks',
-    (path) => {
+    async (path) => {
       expect(documentFormatFor(path)).toBeDefined();
       expect(
         containsSecret(
           readFileSync(join(corpusRoot, ...path.split('/')), 'utf8'),
         ),
       ).toBe(false);
-      expect(chunksOf(path).length).toBeGreaterThan(0);
+      expect((await chunksOf(path)).length).toBeGreaterThan(0);
     },
   );
 });

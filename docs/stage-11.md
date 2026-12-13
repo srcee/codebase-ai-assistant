@@ -2,7 +2,11 @@
 
 **Goal:** Index tabular documents, such as permission matrices, so that a question about one role or one row finds the row together with its column headers.
 
-**Status:** Not started
+**Status:** Done except task 5 (eval questions). CSV, TSV, and XLSX parsing, entity-row chunks, the per-cell secret scan, and `legacy-format` skips for `.doc`/`.xls`/`.ppt`.
+
+**Decision:** [0020 Spreadsheets and binary document parsers](decisions/0020-spreadsheets-and-binary-parsers.md)
+
+**Notes:** `exceljs` was not used (unmaintained, filesystem dependencies); XLSX is read with `fflate` and `saxes`. A workbook over the cell cap is skipped whole instead of in part. The permission-matrix eval questions (task 5) are still open.
 
 **Prerequisites:** Stage 10.
 

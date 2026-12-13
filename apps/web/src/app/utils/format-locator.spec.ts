@@ -11,6 +11,16 @@ describe('formatLocator', () => {
       { kind: 'table_rows', rowStart: 2, rowEnd: 5, columns: ['role'] },
       'rows 2-5',
     ],
+    [
+      {
+        kind: 'table_rows',
+        sheet: 'Matrix',
+        rowStart: 3,
+        rowEnd: 3,
+        columns: ['role'],
+      },
+      'Matrix, rows 3-3',
+    ],
     [{ kind: 'schema_entity', entity: 'User' }, 'User'],
     [{ kind: 'image', region: 'header' }, 'header'],
     [{ kind: 'image', frame: 'login' }, 'login'],
