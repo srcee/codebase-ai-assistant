@@ -58,7 +58,7 @@ describe('document evaluation question set', () => {
   const set = loadDocumentQuestionSet();
 
   it('is a sized, versioned set over the committed corpus', () => {
-    expect(set.version).toBe(1);
+    expect(set.version).toBe(2);
     expect(set.corpus).toBe('libs/server/testing/eval/documents/corpus');
     expect(set.questions.length).toBeGreaterThanOrEqual(20);
     expect(set.questions.length).toBeLessThanOrEqual(50);

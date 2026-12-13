@@ -1,0 +1,6 @@
+Role,Receive stock,Pick orders,Adjust stock levels,Ship parcels,Close the warehouse
+Owner,yes,yes,yes,yes,yes
+Admin,yes,yes,yes,yes,no
+Warehouse Lead,yes,yes,yes,yes,no
+Picker,no,yes,no,no,no
+Courier,no,no,no,yes,no
