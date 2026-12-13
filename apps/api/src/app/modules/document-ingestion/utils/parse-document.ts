@@ -15,7 +15,11 @@ import { decodeSpreadsheetText } from './decode-spreadsheet-text';
 import { hasBinarySignature } from './has-binary-signature';
 import { chunkCsv, chunkTsv } from './parse-csv';
 import { parseDocx } from './parse-docx';
+import { parseOdp } from './parse-odp';
+import { parseOds } from './parse-ods';
+import { parseOdt } from './parse-odt';
 import { parsePdf } from './parse-pdf';
+import { parsePptx } from './parse-pptx';
 import { parseXlsx } from './parse-xlsx';
 
 type TextChunker = (text: string, limits: ChunkLimits) => DocumentChunk[];
@@ -54,6 +58,10 @@ const PARSERS: Readonly<Record<DocumentFormatId, TextParser | BinaryParser>> = {
   xlsx: { kind: 'binary', parse: parseXlsx },
   pdf: { kind: 'binary', parse: parsePdf },
   docx: { kind: 'binary', parse: parseDocx },
+  pptx: { kind: 'binary', parse: parsePptx },
+  odt: { kind: 'binary', parse: parseOdt },
+  ods: { kind: 'binary', parse: parseOds },
+  odp: { kind: 'binary', parse: parseOdp },
   'legacy-office': {
     kind: 'binary',
     parse: () => ({ kind: 'skipped', reason: 'legacy-format' }),

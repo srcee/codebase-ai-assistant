@@ -12,5 +12,9 @@ export const DOCUMENT_CHUNKING_VERSIONS: Readonly<
   xlsx: 'xlsx-1',
   pdf: 'pdf-1',
   docx: 'docx-1',
+  pptx: 'pptx-1',
+  odt: 'odt-1',
+  ods: 'ods-1',
+  odp: 'odp-1',
   'legacy-office': 'legacy-office-1',
 };

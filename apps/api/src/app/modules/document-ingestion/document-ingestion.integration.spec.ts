@@ -64,12 +64,16 @@ describe('document discovery', () => {
       ['notes/leaked.md', 'markdown'],
       ['specs/confluence.html', 'html'],
       ['specs/diagram.vsdx', 'unsupported-extension'],
+      ['specs/guide.odt', 'odt'],
       ['specs/handbook.pdf', 'pdf'],
       ['specs/legacy.doc', 'legacy-office'],
+      ['specs/limits.ods', 'ods'],
       ['specs/matrix.xlsx', 'xlsx'],
+      ['specs/overview.odp', 'odp'],
       ['specs/permissions.csv', 'csv'],
       ['specs/requirements.docx', 'docx'],
       ['specs/roles.md', 'markdown'],
+      ['specs/slides.pptx', 'pptx'],
       ['specs/workflows.md', 'markdown'],
     ]);
   });
