@@ -10,6 +10,8 @@ describe('documentFormatFor', () => {
     ['export.TSV', 'tsv'],
     ['matrix.xlsx', 'xlsx'],
     ['macros.xlsm', 'xlsx'],
+    ['specs/roles.pdf', 'pdf'],
+    ['SPEC.PDF', 'pdf'],
     ['old/spec.doc', 'legacy-office'],
     ['old/matrix.xls', 'legacy-office'],
     ['old/deck.ppt', 'legacy-office'],
@@ -17,7 +19,7 @@ describe('documentFormatFor', () => {
     expect(documentFormatFor(path)?.id).toBe(id);
   });
 
-  it.each(['roles.pdf', 'logo.png', 'Makefile', 'archive.md.zip'])(
+  it.each(['logo.png', 'Makefile', 'archive.md.zip'])(
     'has no parser for %s',
     (path) => {
       expect(documentFormatFor(path)).toBeUndefined();
@@ -38,5 +40,9 @@ describe('documentFormatFor', () => {
       mediaType: 'text/csv',
     });
     expect(documentFormatFor('a.xlsx')).toMatchObject({ encoding: 'binary' });
+    expect(documentFormatFor('a.pdf')).toMatchObject({
+      encoding: 'binary',
+      mediaType: 'application/pdf',
+    });
   });
 });

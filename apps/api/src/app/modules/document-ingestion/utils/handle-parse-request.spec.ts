@@ -9,7 +9,7 @@ describe('handleParseRequest', () => {
     format: 'markdown' as const,
     bytes: new TextEncoder().encode('# Roles\n\nText.\n'),
     limits: { chunkMaxChars: 2000, chunkOverlapChars: 200 },
-    caps: { maxCells: 1000, maxUncompressedBytes: 1024 * 1024 },
+    caps: { maxCells: 1000, maxPages: 100, maxUncompressedBytes: 1024 * 1024 },
   };
 
   it('returns the parse result', async () => {

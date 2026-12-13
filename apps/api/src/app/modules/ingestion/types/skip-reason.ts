@@ -16,6 +16,9 @@ export const SKIP_REASONS = [
   'legacy-format',
   'too-many-cells',
   'archive-too-large',
+  'encrypted',
+  'no-text-layer',
+  'too-many-pages',
 ] as const;
 
 export type SkipReason = (typeof SKIP_REASONS)[number];

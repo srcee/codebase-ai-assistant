@@ -502,6 +502,7 @@ describe('loadConfig', () => {
         timeoutMs: 60000,
         workerMaxMemoryMb: 512,
         xlsxMaxCells: 200_000,
+        pdfMaxPages: 500,
         archiveMaxUncompressedBytes: 256 * 1024 * 1024,
       });
     });
@@ -516,6 +517,7 @@ describe('loadConfig', () => {
         PARSE_TIMEOUT_MS: '5000',
         PARSE_WORKER_MAX_MEMORY_MB: '128',
         XLSX_MAX_CELLS: '1000',
+        PDF_MAX_PAGES: '20',
         ARCHIVE_MAX_UNCOMPRESSED_BYTES: String(8 * 1024 * 1024),
       });
       expect(config.documents).toEqual({
@@ -529,6 +531,7 @@ describe('loadConfig', () => {
         timeoutMs: 5000,
         workerMaxMemoryMb: 128,
         xlsxMaxCells: 1000,
+        pdfMaxPages: 20,
         archiveMaxUncompressedBytes: 8 * 1024 * 1024,
       });
     });
@@ -546,6 +549,7 @@ describe('loadConfig', () => {
       ['PARSE_WORKER_MAX_MEMORY_MB', '63'],
       ['PARSE_WORKER_MAX_MEMORY_MB', 'abc'],
       ['XLSX_MAX_CELLS', '0'],
+      ['PDF_MAX_PAGES', '0'],
       ['ARCHIVE_MAX_UNCOMPRESSED_BYTES', '1023'],
     ])('rejects %s=%s', (key, value) => {
       expect(() => loadConfig({ [key]: value })).toThrow(ConfigError);

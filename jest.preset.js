@@ -6,8 +6,8 @@ module.exports = {
   restoreMocks: true,
   clearMocks: true,
   coveragePathIgnorePatterns: ['/node_modules/', '/testing/'],
-  // @faker-js/faker is ESM-only; Jest needs it compiled to CommonJS.
-  transformIgnorePatterns: ['/node_modules/(?!@faker-js/)'],
+  // @faker-js/faker and unpdf are ESM-only; Jest needs them compiled to CommonJS.
+  transformIgnorePatterns: ['/node_modules/(?!(@faker-js|unpdf)/)'],
   transform: {
     '^.+/node_modules/@faker-js/.+\\.js$': [
       'ts-jest',
@@ -16,6 +16,11 @@ module.exports = {
         diagnostics: false,
       },
     ],
+    // The path separator is a backslash on Windows, so the pattern accepts both.
+    '^.+[\\\\/]node_modules[\\\\/]unpdf[\\\\/].+\\.mjs$': join(
+      __dirname,
+      'jest.esm-vendor-transform.js',
+    ),
     ...nxPreset.transform,
   },
 };

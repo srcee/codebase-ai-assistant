@@ -4,7 +4,11 @@ import type { TableRowsLocator } from '@codebase-ai/contracts';
 import { parseXlsx } from './parse-xlsx';
 
 const LIMITS = { chunkMaxChars: 2000, chunkOverlapChars: 200 };
-const CAPS = { maxCells: 1000, maxUncompressedBytes: 1024 * 1024 };
+const CAPS = {
+  maxCells: 1000,
+  maxPages: 100,
+  maxUncompressedBytes: 1024 * 1024,
+};
 
 const chunksOf = (bytes: Uint8Array, caps = CAPS) => {
   const result = parseXlsx(bytes, LIMITS, caps);

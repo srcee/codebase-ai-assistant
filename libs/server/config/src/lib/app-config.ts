@@ -162,6 +162,7 @@ const envSchema = z
       .min(1)
       .max(50_000_000)
       .default(200_000),
+    PDF_MAX_PAGES: z.coerce.number().int().min(1).max(100_000).default(500),
     ARCHIVE_MAX_UNCOMPRESSED_BYTES: z.coerce
       .number()
       .int()
@@ -379,6 +380,8 @@ export interface ParsingConfig {
   workerMaxMemoryMb: number;
   /** A workbook with more non-empty cells is skipped as too-many-cells. */
   xlsxMaxCells: number;
+  /** A PDF with more pages is skipped as too-many-pages. */
+  pdfMaxPages: number;
   /** Cap on the uncompressed size of the parts read from a zip-based document (XLSX, later DOCX and ODF). */
   archiveMaxUncompressedBytes: number;
 }
@@ -503,6 +506,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       timeoutMs: e.PARSE_TIMEOUT_MS,
       workerMaxMemoryMb: e.PARSE_WORKER_MAX_MEMORY_MB,
       xlsxMaxCells: e.XLSX_MAX_CELLS,
+      pdfMaxPages: e.PDF_MAX_PAGES,
       archiveMaxUncompressedBytes: e.ARCHIVE_MAX_UNCOMPRESSED_BYTES,
     },
     indexing: {

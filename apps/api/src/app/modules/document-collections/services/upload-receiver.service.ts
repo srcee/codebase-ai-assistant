@@ -174,6 +174,7 @@ export class UploadReceiverService {
         segments.slice(0, depth).join('/'),
         depth < segments.length,
         [],
+        'code_repository',
       );
       if (reason && reason !== 'gitignored') return true;
     }

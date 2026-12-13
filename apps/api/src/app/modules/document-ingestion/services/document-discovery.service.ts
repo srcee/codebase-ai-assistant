@@ -44,6 +44,7 @@ export class DocumentDiscoveryService {
     try {
       for await (const found of this.walker.walk(
         canonicalPath,
+        'document_collection',
         () => new CollectionRootChangedError(),
       )) {
         const entry =
