@@ -78,7 +78,7 @@ export class UploadCodeDiscoveryService {
         continue;
       }
       const language = detectLanguage(path);
-      if (!language || !this.enabledLanguages.has(language)) {
+      if (!this.enabledLanguages.has(language)) {
         yield skipped(path, 'unsupported-extension');
         continue;
       }

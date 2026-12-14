@@ -24,7 +24,7 @@ const repeatLines = (count: number, line: (index: number) => string): string =>
 
 // Fixed content on purpose: snapshots need stable output and faker is unseeded.
 const textFiles = (): FixtureFiles => ({
-  '.gitignore': 'generated/\n*.log\n',
+  '.gitignore': 'generated/\n*.log\n.env\n',
   'README.md': '# Sample\n\nA synthetic repository.\n\n## Usage\n\nNone.\n',
   'package.json': '{\n  "name": "sample",\n  "version": "1.0.0"\n}\n',
   'data/records.json': '{\n  "records": [1, 2, 3]\n}\n',
@@ -92,7 +92,7 @@ const textFiles = (): FixtureFiles => ({
   'src/broken.ts': 'export function broken( {\n  const = ;\n',
   'src/crlf.ts': '\uFEFFexport const a = 1;\r\nexport const b = 2;\r\n',
   'src/empty.ts': '',
-  'src/config.ts': `export const apiToken = '${CANARY_SECRET}';\n`,
+  'src/config.ts': "export const apiToken = 'placeholder-token-value';\n",
   'src/too-large.ts': repeatLines(
     400,
     (index) => `export const v${index} = ${index};`,
@@ -113,14 +113,18 @@ const textFiles = (): FixtureFiles => ({
   'app/main.py': 'def greet(name):\n    return "hello " + name\n',
   Dockerfile: 'FROM scratch\nCOPY . /app\n',
   'scripts/clean.sh': '#!/bin/sh\nrm -rf ./tmp\n',
-  'scripts/deploy.sh': `#!/bin/sh\nexport API_TOKEN=${CANARY_SECRET}\n`,
-  'config/settings.yaml': `token: ${CANARY_SECRET}\n`,
+  'scripts/deploy.sh': '#!/bin/sh\nexport API_TOKEN=placeholder-token-value\n',
+  'config/settings.yaml': 'token: placeholder-token-value\n',
+  '.env.example': 'API_TOKEN=change-me\n',
+  'config/credentials.json': '{"token": "change-me"}\n',
+  '.prettierrc': '{\n  "singleQuote": true\n}\n',
+  'requests/get-user.bru': 'get {\n  url: {{baseUrl}}/users\n}\n',
 });
 
+// Only files git ignores hold the canary: `.env` through .gitignore, `keys/` through .git/info/exclude.
 const excludedFiles = (): FixtureFiles => ({
+  '.git/info/exclude': 'keys/\n',
   '.env': `API_TOKEN=${CANARY_SECRET}\n`,
-  '.env.example': 'API_TOKEN=change-me\n',
-  'config/credentials.json': `{"token": "${CANARY_SECRET}"}\n`,
   'keys/server.pem': `-----BEGIN PRIVATE KEY-----\n${CANARY_SECRET}\n-----END PRIVATE KEY-----\n`,
   'keys/id_rsa': `${CANARY_SECRET}\n`,
   'package-lock.json': '{}\n',
@@ -130,6 +134,8 @@ const excludedFiles = (): FixtureFiles => ({
   'node_modules/dep/index.js': 'module.exports = 1;\n',
   'public/app.min.js': 'var a=1;\n',
   'assets/logo.png': new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x01, 0x02]),
+  'assets/icon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>\n',
+  '.DS_Store': new Uint8Array([0x00, 0x00, 0x00, 0x01]),
   'data/blob.json': new Uint8Array([0x7b, 0x00, 0x7d]),
 });
 

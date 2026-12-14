@@ -9,10 +9,11 @@ export function fileExtension(relativePath: string): string {
   return posix.extname(relativePath).toLowerCase();
 }
 
-/** Matches a well-known filename first, then the extension, both case-insensitively. */
-export function detectLanguage(relativePath: string): Language | undefined {
+/** Matches a well-known filename first, then the extension, both case-insensitively; anything else is `text`. */
+export function detectLanguage(relativePath: string): Language {
   return (
     LANGUAGE_BY_FILENAME.get(posix.basename(relativePath).toLowerCase()) ??
-    LANGUAGE_BY_EXTENSION.get(fileExtension(relativePath))
+    LANGUAGE_BY_EXTENSION.get(fileExtension(relativePath)) ??
+    'text'
   );
 }

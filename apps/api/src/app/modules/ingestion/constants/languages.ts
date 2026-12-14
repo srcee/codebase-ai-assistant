@@ -1,6 +1,6 @@
 import type { LanguageDefinition } from '../types/language-definition';
 
-// Formats that commonly hold unquoted secrets (YAML, TOML, INI, properties, XML, .env) are left out on purpose.
+// A file that matches no entry is indexed as `text` (see detectLanguage).
 export const LANGUAGES = [
   // Symbol-aware chunking
   {
@@ -70,4 +70,15 @@ export const LANGUAGES = [
     filenames: ['makefile', 'gnumakefile'],
     chunking: 'lines',
   },
+  { id: 'yaml', extensions: ['.yml', '.yaml'], chunking: 'lines' },
+  { id: 'toml', extensions: ['.toml'], chunking: 'lines' },
+  {
+    id: 'ini',
+    extensions: ['.ini', '.cfg', '.conf'],
+    filenames: ['.editorconfig'],
+    chunking: 'lines',
+  },
+  { id: 'properties', extensions: ['.properties'], chunking: 'lines' },
+  { id: 'xml', extensions: ['.xml', '.xsd', '.xsl'], chunking: 'lines' },
+  { id: 'text', extensions: ['.txt'], chunking: 'lines' },
 ] as const satisfies readonly LanguageDefinition[];

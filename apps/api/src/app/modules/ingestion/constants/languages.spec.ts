@@ -39,18 +39,4 @@ describe('language registry', () => {
     expect(CHUNKING_BY_LANGUAGE.get('typescript')).toBe('typescript');
     expect(CHUNKING_BY_LANGUAGE.get('python')).toBe('lines');
   });
-
-  it('never lists formats that commonly hold unquoted secrets', () => {
-    for (const extension of [
-      '.yaml',
-      '.yml',
-      '.toml',
-      '.ini',
-      '.env',
-      '.properties',
-      '.xml',
-    ]) {
-      expect(LANGUAGE_BY_EXTENSION.has(extension)).toBe(false);
-    }
-  });
 });

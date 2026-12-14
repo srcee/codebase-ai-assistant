@@ -151,7 +151,7 @@ describe('UploadReceiverService', () => {
     const receiveCode = (body: string) =>
       code.receive(request(body + end), 'code_repository');
 
-    it('keeps source files as text and skips what a linked folder would skip', async () => {
+    it('keeps every committed file as text and skips what a linked folder would skip', async () => {
       const content = 'export const answer = 42;\n';
       const parts = await receiveCode(
         field('path', 'src/answer.ts') +
@@ -162,9 +162,9 @@ describe('UploadReceiverService', () => {
           file('file', 'x') +
           field('path', '.git/config') +
           file('file', 'x') +
-          field('path', '.env') +
-          file('file', 'TOKEN=x') +
-          field('path', 'data.xyz') +
+          field('path', '.env.example') +
+          file('file', 'TOKEN=change-me') +
+          field('path', 'requests/get-user.bru') +
           file('file', 'x'),
       );
 
@@ -190,12 +190,14 @@ describe('UploadReceiverService', () => {
           logicalPath: '.git/config',
           reason: 'excluded-path',
         },
-        { kind: 'skipped', logicalPath: '.env', reason: 'secret-filename' },
-        {
-          kind: 'skipped',
-          logicalPath: 'data.xyz',
-          reason: 'unsupported-extension',
-        },
+        expect.objectContaining({
+          kind: 'received',
+          logicalPath: '.env.example',
+        }),
+        expect.objectContaining({
+          kind: 'received',
+          logicalPath: 'requests/get-user.bru',
+        }),
       ]);
       await receiver.discard(parts);
       expect(tempFiles()).toEqual([]);

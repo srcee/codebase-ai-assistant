@@ -31,7 +31,7 @@ export class ExclusionPolicyService {
   }
 
   /**
-   * Secret names come first so a file is never reported as merely ignored. .gitignore is only a hint.
+   * A code repository indexes whatever git would commit, so secret names only apply to document collections.
    * Document collections read the formats in DOCUMENT_READABLE_PATTERNS, which code repositories exclude.
    */
   reasonToExclude(
@@ -40,7 +40,10 @@ export class ExclusionPolicyService {
     gitignoreLayers: readonly GitignoreLayer[],
     kind: SourceKind,
   ): SkipReason | undefined {
-    if (this.secretNames.matches(relativePath, isDirectory)) {
+    if (
+      kind === 'document_collection' &&
+      this.secretNames.matches(relativePath, isDirectory)
+    ) {
       return 'secret-filename';
     }
     if (this.builtIn[kind].matches(relativePath, isDirectory)) {

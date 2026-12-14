@@ -57,6 +57,7 @@ const baseFiles = (): FixtureFiles => ({
   'src/a.ts': ALPHA_BETA,
   'src/b.ts': 'export const b = 2;\n',
   'src/c.ts': 'export const c = 3;\n',
+  '.git/info/exclude': '.env\n',
   '.env': `TOKEN=${CANARY_SECRET}\n`,
 });
 
@@ -218,7 +219,7 @@ describeWithDatabase('indexing API', (baseUrl) => {
       const repo = await registerRepository(baseFiles());
       const { issues } = await indexAndWait(repo.id);
       expect(issues).toEqual([
-        { relativePath: '.env', status: 'skipped', reason: 'secret-filename' },
+        { relativePath: '.env', status: 'skipped', reason: 'gitignored' },
       ]);
     });
   });

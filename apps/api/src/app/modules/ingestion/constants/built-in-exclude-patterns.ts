@@ -28,6 +28,9 @@ export const BUILT_IN_EXCLUDE_PATTERNS: readonly string[] = [
   'venv',
   'tmp',
   '.tmp',
+  '.DS_Store',
+  'Thumbs.db',
+  'desktop.ini',
 
   // Lockfiles
   'package-lock.json',
@@ -57,6 +60,7 @@ export const BUILT_IN_EXCLUDE_PATTERNS: readonly string[] = [
   '*.gif',
   '*.webp',
   '*.ico',
+  '*.svg',
   '*.pdf',
   '*.zip',
   '*.tar',

@@ -13,7 +13,6 @@ import { documentFormatFor } from '../../document-ingestion/utils/document-forma
 import { SECRET_FILENAME_PATTERNS } from '../../ingestion/constants/secret-filename-patterns';
 import { ExclusionPolicyService } from '../../ingestion/services/exclusion-policy.service';
 import { createPathMatcher } from '../../ingestion/utils/create-path-matcher';
-import { detectLanguage } from '../../ingestion/utils/detect-language';
 import type { ReceivedPart } from '../types/received-part';
 import type { UploadRequest } from '../types/upload-request';
 import { normalizeLogicalPath } from '../utils/normalize-logical-path';
@@ -124,11 +123,11 @@ export class UploadReceiverService {
     stream: Readable,
     kind: SourceKind,
   ): Promise<ReceivedPart> {
-    if (this.secretNames.matches(logicalPath, false)) {
-      return skip(stream, logicalPath, 'secret-filename');
-    }
     if (kind === 'code_repository') {
       return this.receiveCode(logicalPath, stream);
+    }
+    if (this.secretNames.matches(logicalPath, false)) {
+      return skip(stream, logicalPath, 'secret-filename');
     }
     const format = documentFormatFor(logicalPath);
     if (!format) return skip(stream, logicalPath, 'unsupported-extension');
@@ -151,9 +150,6 @@ export class UploadReceiverService {
   ): Promise<ReceivedPart> {
     if (this.isExcluded(logicalPath)) {
       return skip(stream, logicalPath, 'excluded-path');
-    }
-    if (!detectLanguage(logicalPath) && !isGitignore(logicalPath)) {
-      return skip(stream, logicalPath, 'unsupported-extension');
     }
     const outcome = await this.blobs.receive(stream, this.maxCodeBytes);
     if (outcome.kind === 'too-large') {
@@ -235,9 +231,4 @@ function skip(
 ): ReceivedPart {
   stream.resume();
   return { kind: 'skipped', logicalPath, reason };
-}
-
-/** Kept so the .gitignore rules found in an upload apply when its files are indexed. */
-function isGitignore(logicalPath: string): boolean {
-  return (logicalPath.split('/').pop() ?? '') === '.gitignore';
 }
