@@ -30,9 +30,9 @@ Progress overview. Each item file has the details; update the checkbox when its 
 - [ ] [009 Required e2e suite](improvements/009-required-e2e.md): Stage 17
 - [ ] [010 Commitlint](improvements/010-commitlint.md)
 - [~] [011 Chat evaluation report](improvements/011-chat-evaluation-report.md): 3b reports committed; 7b rerun and threshold tuning open
-- [ ] [012 MCP search: mark results as partial](improvements/012-mcp-partial-results.md): first slice with 013 and 014
+- [x] [012 MCP search: mark results as partial](improvements/012-mcp-partial-results.md): decision 0018
 - [ ] [013 MCP read and outline](improvements/013-mcp-read-and-outline.md)
-- [ ] [014 MCP grep (exhaustive exact and regex search)](improvements/014-mcp-grep.md)
+- [x] [014 MCP grep (exhaustive exact and regex search)](improvements/014-mcp-grep.md): decision 0018
 - [ ] [015 MCP find definition and references](improvements/015-mcp-definitions-and-references.md)
 - [ ] [016 JSON key paths and heading-aware Markdown](improvements/016-mcp-non-code-files.md)
 - [ ] [017 File path terms in lexical search](improvements/017-mcp-path-terms.md)
@@ -40,5 +40,5 @@ Progress overview. Each item file has the details; update the checkbox when its 
 - [ ] [019 Index freshness in MCP results](improvements/019-mcp-index-freshness.md)
 - [ ] [020 Describe scopes in list_scopes](improvements/020-mcp-describe-scopes.md)
 - [ ] [021 Similar past changes and co-changed files](improvements/021-mcp-similar-changes.md): needs its own stage and decision
-- [x] [022 Index everything that is not git-ignored](improvements/022-index-everything-not-git-ignored.md): decision 0004
+- [x] [022 Index everything that is not git-ignored](improvements/022-index-everything-not-git-ignored.md): fixed in PR #43
 - [ ] [023 Retrieval recall evaluation](improvements/023-retrieval-recall-evaluation.md)

@@ -1,11 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import type {
+  GrepRequest,
+  GrepResponse,
   RetrieveRequest,
   RetrieveResponse,
   RetrieveScopesResponse,
 } from '@codebase-ai/contracts';
 import type { McpConfig } from '../config/mcp-config';
 import { ToolError } from '../errors/tool-error';
+import { readBadRequestMessage } from '../utils/read-bad-request-message';
 
 export const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -32,6 +35,10 @@ export class ApiClient {
 
   retrieve(request: RetrieveRequest): Promise<RetrieveResponse> {
     return this.request('POST', 'retrieve', request);
+  }
+
+  grep(request: GrepRequest): Promise<GrepResponse> {
+    return this.request('POST', 'retrieve/grep', request);
   }
 
   private async request<T>(
@@ -62,8 +69,14 @@ export class ApiClient {
       );
     }
     if (!response.ok) {
+      // A 400 explains what to fix; the API writes those messages without request values.
+      const reason =
+        response.status === 400
+          ? await readBadRequestMessage(response)
+          : undefined;
       throw new ToolError(
-        STATUS_MESSAGES[response.status] ??
+        reason ??
+          STATUS_MESSAGES[response.status] ??
           `The API answered with status ${response.status}.`,
       );
     }

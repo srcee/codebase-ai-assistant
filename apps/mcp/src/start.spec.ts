@@ -74,6 +74,8 @@ describe('start', () => {
         results: [
           retrievedEvidenceFactory.build({ content: CANARY_SHAREABLE_SOURCE }),
         ],
+        candidateCount: 1,
+        truncated: false,
       };
       api.on('POST', '/api/retrieve', (_req, res) =>
         respondJson(res, 200, evidence),

@@ -3,6 +3,7 @@ export * from './lib/chat';
 export * from './lib/codebases';
 export * from './lib/document-collections';
 export * from './lib/folders';
+export * from './lib/grep';
 export * from './lib/index-jobs';
 export * from './lib/locators';
 export * from './lib/pagination';

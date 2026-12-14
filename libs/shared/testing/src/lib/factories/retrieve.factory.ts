@@ -1,5 +1,8 @@
 import { Factory } from 'fishery';
 import type {
+  GrepFileCount,
+  GrepMatch,
+  GrepResponse,
   RetrieveScopeProject,
   RetrieveScopeSource,
   RetrievedEvidence,
@@ -37,3 +40,35 @@ export const retrievedEvidenceFactory = Factory.define<RetrievedEvidence>(
     content: faker.lorem.sentence(),
   }),
 );
+
+export const grepMatchFactory = Factory.define<GrepMatch>(({ sequence }) => ({
+  projectId: faker.string.uuid(),
+  projectName: `${faker.word.noun()}-${sequence}`,
+  sourceId: faker.string.uuid(),
+  sourceName: `${faker.word.noun()}-${sequence}`,
+  relativePath: `src/${faker.word.noun()}-${sequence}.ts`,
+  line: faker.number.int({ min: 1, max: 500 }),
+  text: faker.lorem.sentence(),
+}));
+
+export const grepFileCountFactory = Factory.define<GrepFileCount>(
+  ({ sequence }) => ({
+    projectId: faker.string.uuid(),
+    projectName: `${faker.word.noun()}-${sequence}`,
+    sourceId: faker.string.uuid(),
+    sourceName: `${faker.word.noun()}-${sequence}`,
+    relativePath: `src/${faker.word.noun()}-${sequence}.ts`,
+    hits: faker.number.int({ min: 1, max: 20 }),
+  }),
+);
+
+export const grepResponseFactory = Factory.define<GrepResponse>(() => ({
+  matches: [],
+  totalHits: 0,
+  fileCount: 0,
+  truncated: false,
+  files: [],
+  searchedFiles: faker.number.int({ min: 1, max: 200 }),
+  skippedPaths: 0,
+  failedFiles: 0,
+}));

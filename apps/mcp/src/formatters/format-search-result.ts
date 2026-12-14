@@ -8,6 +8,11 @@ export const UNTRUSTED_CONTENT_NOTICE =
 export const NO_EVIDENCE_LINE =
   'No matching evidence was found in the public projects.';
 
+/** Without it, a ranked list reads like the full list of what exists. */
+export function partialResultsNote(response: RetrieveResponse): string {
+  return `Showing ${response.results.length} of ${response.candidateCount} ranked candidates. This is a ranked list, not every match; use grep to find every occurrence of an identifier or a piece of text, or raise limit.`;
+}
+
 /** A fresh token per call that no content contains, so content cannot fake a block boundary. */
 function boundaryToken(response: RetrieveResponse): string {
   const texts = response.results.map((result) => result.content);
@@ -38,5 +43,6 @@ export function formatSearchResult(response: RetrieveResponse): string {
       `<<<END EVIDENCE ${n} id=${token}>>>`,
     );
   });
+  if (response.truncated) lines.push('', partialResultsNote(response));
   return lines.join('\n');
 }

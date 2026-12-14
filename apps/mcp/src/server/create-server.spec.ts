@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type {
+  GrepResponse,
   RetrieveResponse,
   RetrieveScopesResponse,
 } from '@codebase-ai/contracts';
@@ -10,6 +11,9 @@ import {
   CANARY_LOCAL_SOURCE,
   CANARY_SHAREABLE_SOURCE,
   faker,
+  grepFileCountFactory,
+  grepMatchFactory,
+  grepResponseFactory,
   retrievedEvidenceFactory,
   retrieveScopeProjectFactory,
   retrieveScopeSourceFactory,
@@ -25,6 +29,7 @@ const text = (result: CallToolResult): string =>
 describe('createServer', () => {
   const getScopes = jest.fn();
   const retrieve = jest.fn();
+  const grep = jest.fn();
   let client: Client;
   let stderr: jest.SpyInstance;
 
@@ -50,6 +55,8 @@ describe('createServer', () => {
         content: `const note = '${CANARY_SHAREABLE_SOURCE}';`,
       }),
     ],
+    candidateCount: 1,
+    truncated: false,
     ...overrides,
   });
   const call = (name: string, args: Record<string, unknown> = {}) =>
@@ -60,9 +67,10 @@ describe('createServer', () => {
   beforeEach(async () => {
     getScopes.mockReset().mockResolvedValue(scopes);
     retrieve.mockReset().mockResolvedValue(answer());
+    grep.mockReset().mockResolvedValue(grepResponseFactory.build());
     stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    await createServer({ getScopes, retrieve }).connect(serverSide);
+    await createServer({ getScopes, retrieve, grep }).connect(serverSide);
     client = new Client({ name: 'test-client', version: '0.0.0' });
     await client.connect(clientSide);
   });
@@ -71,10 +79,11 @@ describe('createServer', () => {
     await client.close();
   });
 
-  it('offers exactly the two read-only tools', async () => {
+  it('offers exactly the three read-only tools', async () => {
     const { tools } = await client.listTools();
 
     expect(tools.map((tool) => tool.name).sort()).toEqual([
+      'grep',
       'list_scopes',
       'search',
     ]);
@@ -85,8 +94,19 @@ describe('createServer', () => {
     const search = tools.find((tool) => tool.name === 'search');
     expect(search?.inputSchema.required).toEqual(['query']);
     expect(Object.keys(search?.inputSchema.properties ?? {}).sort()).toEqual([
+      'limit',
       'project',
       'query',
+      'sources',
+    ]);
+    const grepTool = tools.find((tool) => tool.name === 'grep');
+    expect(grepTool?.inputSchema.required).toEqual(['pattern']);
+    expect(Object.keys(grepTool?.inputSchema.properties ?? {}).sort()).toEqual([
+      'caseSensitive',
+      'mode',
+      'pathGlob',
+      'pattern',
+      'project',
       'sources',
     ]);
   });
@@ -146,6 +166,34 @@ describe('createServer', () => {
 
       expect(result.isError).toBe(true);
       expect(text(result)).toContain('Name the project');
+      expect(retrieve).not.toHaveBeenCalled();
+    });
+
+    it('passes a limit on and says when the list is only a ranked part', async () => {
+      retrieve.mockResolvedValue(
+        answer({ candidateCount: 12, truncated: true }),
+      );
+
+      const result = await call('search', { query: 'invoice', limit: 5 });
+
+      expect(retrieve).toHaveBeenCalledWith({ query: 'invoice', limit: 5 });
+      expect(text(result)).toContain('Showing 1 of 12 ranked candidates');
+      expect(text(result)).toContain('use grep');
+      expect(result.structuredContent).toMatchObject({
+        candidateCount: 12,
+        truncated: true,
+      });
+    });
+
+    it.each([0, 31, 2.5])('rejects the limit %s', async (limit) => {
+      const outcome = await call('search', { query: 'x', limit }).catch(
+        (error: unknown) => error,
+      );
+
+      const failed =
+        outcome instanceof Error ||
+        (outcome as CallToolResult).isError === true;
+      expect(failed).toBe(true);
       expect(retrieve).not.toHaveBeenCalled();
     });
 
@@ -216,6 +264,105 @@ describe('createServer', () => {
       expect(result.isError).toBe(true);
       expect(text(result)).toBe('The tool failed unexpectedly.');
       assertNotLeaked([result, logged()], CANARY_LOCAL_SOURCE);
+    });
+  });
+
+  describe('grep', () => {
+    const hit = (): GrepResponse =>
+      grepResponseFactory.build({
+        matches: [
+          grepMatchFactory.build({
+            projectName: 'Billing',
+            sourceName: 'billing-api',
+            relativePath: 'src/invoice.ts',
+            line: 12,
+            text: `const note = '${CANARY_SHAREABLE_SOURCE}';`,
+          }),
+        ],
+        totalHits: 1,
+        fileCount: 1,
+        files: [grepFileCountFactory.build({ hits: 1 })],
+      });
+
+    it('searches every public project with only the pattern when nothing else is given', async () => {
+      const response = hit();
+      grep.mockResolvedValue(response);
+
+      const result = await call('grep', { pattern: 'invoice' });
+
+      expect(grep).toHaveBeenCalledWith({ pattern: 'invoice' });
+      expect(getScopes).not.toHaveBeenCalled();
+      expect(text(result)).toContain('src/invoice.ts:12:');
+      expect(text(result)).toContain(CANARY_SHAREABLE_SOURCE);
+      expect(result.structuredContent).toEqual(response);
+      expect(result.isError).toBeUndefined();
+    });
+
+    it('resolves names to ids and passes the options on', async () => {
+      await call('grep', {
+        pattern: 'a.b',
+        mode: 'regex',
+        caseSensitive: true,
+        pathGlob: '**/*.json',
+        project: 'billing',
+        sources: ['Billing-API'],
+      });
+
+      expect(grep).toHaveBeenCalledWith({
+        pattern: 'a.b',
+        mode: 'regex',
+        caseSensitive: true,
+        pathGlob: '**/*.json',
+        projectId: billing.id,
+        sourceIds: [billingApi.id],
+      });
+    });
+
+    it('asks for the project when sources are named without one', async () => {
+      const result = await call('grep', { pattern: 'x', sources: ['a'] });
+
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('Name the project');
+      expect(grep).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no pattern', {}],
+      ['an empty pattern', { pattern: '' }],
+      ['a pattern over 200 characters', { pattern: 'a'.repeat(201) }],
+      ['an unknown mode', { pattern: 'x', mode: 'fuzzy' }],
+      ['a case flag of the wrong type', { pattern: 'x', caseSensitive: 'yes' }],
+    ])('rejects %s', async (_label, args) => {
+      const outcome = await call('grep', args).catch((error: unknown) => error);
+
+      const failed =
+        outcome instanceof Error ||
+        (outcome as CallToolResult).isError === true;
+      expect(failed).toBe(true);
+      expect(grep).not.toHaveBeenCalled();
+    });
+
+    it('turns an API failure into a tool error with its message', async () => {
+      grep.mockRejectedValue(
+        new ToolError('The regular expression is not valid.'),
+      );
+
+      const result = await call('grep', { pattern: '(', mode: 'regex' });
+
+      expect(result.isError).toBe(true);
+      expect(text(result)).toBe('The regular expression is not valid.');
+    });
+
+    it('logs the tool, status, duration, and counts, and nothing else', async () => {
+      grep.mockResolvedValue(hit());
+      const pattern = `secret pattern ${faker.string.alphanumeric(8)}`;
+
+      await call('grep', { pattern });
+
+      expect(logged().trim()).toMatch(
+        /^tool=grep status=ok duration=\d+ms hits=1 files=1$/,
+      );
+      assertNotLeaked(logged(), pattern, CANARY_SHAREABLE_SOURCE);
     });
   });
 
