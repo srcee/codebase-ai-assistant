@@ -296,7 +296,11 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
         .expect(200);
 
       const after = await retrieve({ query: QUERY }).expect(200);
-      expect(after.body).toEqual({ results: [] });
+      expect(after.body).toEqual({
+        results: [],
+        candidateCount: 0,
+        truncated: false,
+      });
       assertNotLeaked(after.body, CANARY_SHAREABLE_SOURCE);
       await retrieve({ query: QUERY, projectId: project.id }).expect(403);
       await retrieve({
@@ -327,6 +331,41 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       ]);
       expect(result.location).toBe('L1');
       assertNotLeaked(response.body, source.canonicalPath ?? '');
+    });
+
+    it('says when candidates were left out and lets a limit show them', async () => {
+      const { source } = await seed('shareable', CANARY_SHAREABLE_SOURCE);
+      for (const suffix of ['A', 'B']) {
+        const file = await sourceFileFactory.create(
+          { sourceId: source.id },
+          create(),
+        );
+        await chunkFactory.create(
+          {
+            sourceId: source.id,
+            fileId: file.id,
+            title: null,
+            content: `export function ${QUERY}${suffix}() {}`,
+            searchTerms: `${QUERY}${suffix}`.toLowerCase(),
+            embedding: axisVector(QUERY_AXIS),
+            embeddingModel: identity,
+            startLine: 1,
+            endLine: 1,
+            locator: { kind: 'lines', startLine: 1, endLine: 1 },
+          },
+          create(),
+        );
+      }
+
+      const cut = (await retrieve({ query: QUERY, limit: 1 }).expect(200))
+        .body as RetrieveResponse;
+      const all = (await retrieve({ query: QUERY }).expect(200))
+        .body as RetrieveResponse;
+
+      expect(cut.results).toHaveLength(1);
+      expect(cut).toMatchObject({ candidateCount: 3, truncated: true });
+      expect(all.results).toHaveLength(3);
+      expect(all).toMatchObject({ candidateCount: 3, truncated: false });
     });
 
     it('logs counts only', async () => {

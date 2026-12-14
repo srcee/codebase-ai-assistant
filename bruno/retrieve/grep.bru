@@ -1,0 +1,29 @@
+meta {
+  name: Grep indexed code
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/retrieve/grep
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "pattern": "computeInvoiceTotal",
+    "mode": "word",
+    "pathGlob": "src/**/*.ts"
+  }
+}
+
+assert {
+  res.status: in [200, 404]
+}
+
+docs {
+  Finds every line that matches in the code repositories of the public projects. "mode" is exact (default), word, or regex (PostgreSQL syntax); matching ignores case unless "caseSensitive" is true.
+  "pathGlob" narrows by path and then lists every matched file in "files", with 0 hits where the pattern is missing. Add "projectId" and "sourceIds" to narrow the scope as for /retrieve.
+  An invalid or too slow regular expression gives 400. Answers 404 while EXTERNAL_DISCLOSURE_ENABLED is false.
+}

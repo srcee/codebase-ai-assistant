@@ -1,6 +1,6 @@
 # Improvement 012: Mark MCP search results as partial
 
-- **Status:** Open
+- **Status:** Done (with 014)
 - **Severity:** High
 - **Area:** `apps/mcp/src/tools/search.ts`, `apps/mcp/src/formatters`, `apps/api/src/app/modules/retrieval`, `libs/shared/contracts/src/lib/retrieve.ts`
 - **Target stage:** Any (first slice of the MCP planning work: 012, 013, 014)
@@ -13,12 +13,14 @@ A planning task run once with and once without the MCP produced a more complete 
 
 A `totalMatches` cannot be offered for semantic search: vector search always returns the nearest neighbours, so any total would be invented. Exact totals belong to [014](014-mcp-grep.md).
 
-## Proposed fix
+## Fix
 
-- `RetrieveResponse` gains `returned`, `candidateCount` (fused candidates before the budget), and `truncated`.
-- The formatted text ends with a line such as "Showing 8 of 37 candidates. Ranked results, not an exhaustive list; use grep to find every occurrence." The `search` tool description says the same.
-- An optional `limit` (1 to 30, default 8) on the external retrieval route only. The character budget grows with the limit up to a fixed cap. Chat keeps its own budget.
+- `RetrieveResponse` gains `candidateCount` (fused candidates before the budget) and `truncated`; `results.length` is the number returned.
+- The formatted text ends with "Showing 8 of 37 ranked candidates. This is a ranked list, not every match; use grep ..." when `truncated`. The `search` tool description says the same.
+- An optional `limit` (1 to 30, default `RETRIEVAL_MAX_CHUNKS`) on the external retrieval route only. The character budget grows with the limit up to a fixed cap. Chat keeps its own budget.
 - Counts only in logs, as today.
+
+See [decision 0018](../../decisions/0018-mcp-retrieval-server.md).
 
 ## Tests
 

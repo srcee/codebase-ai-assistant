@@ -6,6 +6,7 @@ import { retrievedEvidenceFactory } from '@codebase-ai/shared-testing';
 import {
   formatSearchResult,
   NO_EVIDENCE_LINE,
+  partialResultsNote,
   UNTRUSTED_CONTENT_NOTICE,
 } from './format-search-result';
 
@@ -13,8 +14,14 @@ const evidence = (
   overrides: Partial<RetrievedEvidence> = {},
 ): RetrievedEvidence => retrievedEvidenceFactory.build(overrides);
 
-const response = (results: RetrievedEvidence[]): RetrieveResponse => ({
+const response = (
+  results: RetrievedEvidence[],
+  overrides: Partial<RetrieveResponse> = {},
+): RetrieveResponse => ({
   results,
+  candidateCount: results.length,
+  truncated: false,
+  ...overrides,
 });
 
 const tokenOf = (text: string): string =>
@@ -93,5 +100,26 @@ describe('formatSearchResult', () => {
 
   it('says so when nothing matched', () => {
     expect(formatSearchResult(response([]))).toContain(NO_EVIDENCE_LINE);
+  });
+
+  describe('partial results', () => {
+    it('ends with a note when candidates were left out', () => {
+      const partial = response([evidence(), evidence()], {
+        candidateCount: 37,
+        truncated: true,
+      });
+
+      const text = formatSearchResult(partial);
+
+      expect(text.endsWith(partialResultsNote(partial))).toBe(true);
+      expect(partialResultsNote(partial)).toContain('Showing 2 of 37');
+      expect(partialResultsNote(partial)).toContain('use grep');
+    });
+
+    it('adds nothing when every candidate is shown', () => {
+      const text = formatSearchResult(response([evidence()]));
+
+      expect(text).not.toContain('ranked candidates');
+    });
   });
 });

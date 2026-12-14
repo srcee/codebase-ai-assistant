@@ -6,6 +6,8 @@ export interface RetrieveRequest {
   projectId?: string;
   /** Sources inside `projectId`. */
   sourceIds?: string[];
+  /** Passages to return, 1 to 30; the server's default applies without it. */
+  limit?: number;
 }
 
 /** A passage for an external client; it has no score or rank, which only mean something inside one response. */
@@ -27,6 +29,13 @@ export interface RetrievedEvidence {
 
 export interface RetrieveResponse {
   results: RetrievedEvidence[];
+  /**
+   * Distinct passages either search found before the limit was applied. Each search caps its own
+   * candidates, so this is not a total number of matches.
+   */
+  candidateCount: number;
+  /** True when candidates were left out of `results`; the list is ranked, not exhaustive. */
+  truncated: boolean;
 }
 
 export interface RetrieveScopeSource {

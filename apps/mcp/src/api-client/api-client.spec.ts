@@ -10,13 +10,18 @@ import {
   assertNotLeaked,
   CANARY_SECRET,
   faker,
+  grepResponseFactory,
 } from '@codebase-ai/shared-testing';
 import { loadMcpConfig } from '../config/mcp-config';
 import { ToolError } from '../errors/tool-error';
 import { ApiClient } from './api-client';
 
 const emptyScopes: RetrieveScopesResponse = { projects: [] };
-const emptyResponse: RetrieveResponse = { results: [] };
+const emptyResponse: RetrieveResponse = {
+  results: [],
+  candidateCount: 0,
+  truncated: false,
+};
 
 async function failure(promise: Promise<unknown>): Promise<ToolError> {
   try {
@@ -66,6 +71,18 @@ describe('ApiClient', () => {
     const [recorded] = server.requestsTo('/api/retrieve');
     expect(recorded.body).toEqual(request);
     expect(recorded.headers['content-type']).toBe('application/json');
+  });
+
+  it('posts a grep request to its own route', async () => {
+    const request = { pattern: 'needle', mode: 'word' as const };
+    const response = grepResponseFactory.build();
+    server.on('POST', '/api/retrieve/grep', (_req, res) =>
+      respondJson(res, 200, response),
+    );
+
+    await expect(client().grep(request)).resolves.toEqual(response);
+
+    expect(server.requestsTo('/api/retrieve/grep')[0].body).toEqual(request);
   });
 
   describe('token', () => {
@@ -145,6 +162,31 @@ describe('ApiClient', () => {
       expect(error).toBeInstanceOf(ToolError);
       expect(error.message).toMatch(message);
       assertNotLeaked(error.message, CANARY_SECRET);
+    });
+
+    it('passes on the explanation of a 400', async () => {
+      server.on('POST', '/api/retrieve/grep', (_req, res) =>
+        respondJson(res, 400, {
+          message: 'The regular expression is not valid.',
+          statusCode: 400,
+        }),
+      );
+
+      const error = await failure(client().grep({ pattern: '(' }));
+
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error.message).toBe('The regular expression is not valid.');
+    });
+
+    it('falls back to a generic message for a 400 without one', async () => {
+      server.on('POST', '/api/retrieve/grep', (_req, res) => {
+        res.writeHead(400);
+        res.end('not json');
+      });
+
+      const error = await failure(client().grep({ pattern: '(' }));
+
+      expect(error.message).toMatch(/status 400/);
     });
 
     it('reports an unreachable API without a stack or the raw error', async () => {

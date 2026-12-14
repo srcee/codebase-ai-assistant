@@ -84,6 +84,58 @@ describe('RetrievalService', () => {
     });
   });
 
+  describe('searchWithStats', () => {
+    const sourceIds = () => [faker.string.uuid()];
+
+    it('counts the candidates found before the chunk limit is applied', async () => {
+      vectorSearch.search.mockResolvedValue(
+        searchCandidateFactory.buildList(4),
+      );
+
+      const outcome = await service().searchWithStats({
+        query: 'q',
+        sourceIds: sourceIds(),
+      });
+
+      expect(outcome.chunks).toHaveLength(2);
+      expect(outcome.candidateCount).toBe(4);
+    });
+
+    it('counts a chunk found by both searches once', async () => {
+      const [both, other] = searchCandidateFactory.buildList(2);
+      vectorSearch.search.mockResolvedValue([both, other]);
+      lexicalSearch.search.mockResolvedValue([both]);
+
+      const outcome = await service().searchWithStats({
+        query: 'q',
+        sourceIds: sourceIds(),
+      });
+
+      expect(outcome.candidateCount).toBe(2);
+    });
+
+    it('keeps more chunks when a limit is given', async () => {
+      vectorSearch.search.mockResolvedValue(
+        searchCandidateFactory.buildList(5),
+      );
+
+      const outcome = await service().searchWithStats({
+        query: 'q',
+        sourceIds: sourceIds(),
+        limit: 4,
+      });
+
+      expect(outcome.chunks).toHaveLength(4);
+      expect(outcome.candidateCount).toBe(5);
+    });
+
+    it('reports no candidates when nothing is searched', async () => {
+      await expect(
+        service().searchWithStats({ query: 'q', sourceIds: [] }),
+      ).resolves.toEqual({ chunks: [], candidateCount: 0 });
+    });
+  });
+
   it('fails instead of falling back when inference is unavailable', async () => {
     embeddings.embedQuery.mockRejectedValue(
       new InferenceUnavailableError('network'),
@@ -108,7 +160,7 @@ describe('RetrievalService', () => {
 
     expect(log).toHaveBeenCalledTimes(1);
     expect(String(log.mock.calls[0][0])).toMatch(
-      /sources=1 vector=1 lexical=0 results=1 \d+ms/,
+      /sources=1 vector=1 lexical=0 candidates=1 results=1 \d+ms/,
     );
     assertNotLeaked(log.mock.calls, CANARY_SECRET);
     assertNotLeaked(log.mock.calls, candidate.content);
