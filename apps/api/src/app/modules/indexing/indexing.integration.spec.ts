@@ -5,6 +5,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type {
   CodebaseResponse,
   IndexJobResponse,
+  IndexJobHistoryResponse,
   LatestIndexJobResponse,
   ProjectResponse,
 } from '@codebase-ai/contracts';
@@ -512,6 +513,51 @@ describeWithDatabase('indexing API', (baseUrl) => {
 
     it('returns 400 for a malformed id', async () => {
       await startIndex('not-a-uuid').expect(400);
+    });
+  });
+
+  describe('history', () => {
+    const history = async (id: string, query = '') =>
+      (await api().get(`/sources/${id}/index-jobs${query}`).expect(200))
+        .body as IndexJobHistoryResponse;
+
+    it('lists every run newest first, with the files each run removed', async () => {
+      const repo = await registerRepository(baseFiles());
+      const first = (await indexAndWait(repo.id)).job;
+      const second = (await indexAndWait(repo.id)).job;
+      rmSync(join(repo.path, 'src', 'b.ts'));
+      const third = (await indexAndWait(repo.id)).job;
+
+      const { items } = await history(repo.id);
+
+      expect(items.map((item) => item.job.id)).toEqual([
+        third.id,
+        second.id,
+        first.id,
+      ]);
+      expect(items.map((item) => item.filesRemoved)).toEqual([1, 0, 0]);
+      expect(items[1].job.filesIndexed).toBe(0);
+      expect(items[1].job.filesDiscovered).toBe(first.filesDiscovered);
+    });
+
+    it('returns an empty list for a source never indexed', async () => {
+      const repo = await registerRepository(baseFiles());
+      expect(await history(repo.id)).toEqual({ items: [] });
+    });
+
+    it('caps the list at the limit and rejects a bad one', async () => {
+      const repo = await registerRepository(baseFiles());
+      await indexAndWait(repo.id);
+      await indexAndWait(repo.id);
+
+      expect((await history(repo.id, '?limit=1')).items).toHaveLength(1);
+      await api().get(`/sources/${repo.id}/index-jobs?limit=0`).expect(400);
+      await api().get(`/sources/${repo.id}/index-jobs?limit=51`).expect(400);
+    });
+
+    it('returns 404 for an unknown source and 400 for a malformed id', async () => {
+      await api().get(`/sources/${faker.string.uuid()}/index-jobs`).expect(404);
+      await api().get('/sources/not-a-uuid/index-jobs').expect(400);
     });
   });
 

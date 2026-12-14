@@ -35,6 +35,13 @@ const openProjects = async (routes: Routes) => {
 
 const card = (name: string) => screen.findByRole('listitem', { name });
 
+/** Opens the project and its Settings tab, where the privacy control lives. */
+const openSettings = async ({ name }: { name: string }) => {
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${name}` }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+  return screen.findByRole('region', { name });
+};
+
 const sharing = (enabled: boolean) => ({
   'GET /settings': () =>
     json(
@@ -117,7 +124,7 @@ describe('Project privacy', () => {
         },
       });
       fireEvent.click(
-        within(await card(project.name)).getByRole('button', {
+        within(await openSettings(project)).getByRole('button', {
           name: `Make ${project.name} public`,
         }),
       );
@@ -158,7 +165,7 @@ describe('Project privacy', () => {
         within(dialog).getByRole('button', { name: 'Make public' }),
       );
 
-      const item = await card(project.name);
+      const item = await screen.findByRole('region', { name: project.name });
       expect(await within(item).findByText('Public')).toBeTruthy();
       expect(putBodies(fetchMock)).toEqual([
         {
@@ -201,7 +208,7 @@ describe('Project privacy', () => {
           json(400, { message }),
       });
       fireEvent.click(
-        within(await card(project.name)).getByRole('button', {
+        within(await openSettings(project)).getByRole('button', {
           name: `Make ${project.name} public`,
         }),
       );
@@ -244,7 +251,7 @@ describe('Project privacy', () => {
           return json(200, current);
         },
       });
-      const item = await card(project.name);
+      const item = await openSettings(project);
       expect(within(item).getByText(NO_RECALL)).toBeTruthy();
 
       fireEvent.click(
@@ -273,7 +280,7 @@ describe('Project privacy', () => {
         [`PUT /projects/${project.id}/privacy-mode`]: () =>
           json(404, { message }),
       });
-      const item = await card(project.name);
+      const item = await openSettings(project);
 
       fireEvent.click(
         within(item).getByRole('button', {
@@ -297,7 +304,7 @@ describe('Project privacy', () => {
         'GET /projects': () => json(200, [project]),
       });
 
-      const item = await card(project.name);
+      const item = await openSettings(project);
       expect(
         await within(item).findByText(new RegExp(SHARING_DISABLED)),
       ).toBeTruthy();
@@ -312,7 +319,7 @@ describe('Project privacy', () => {
         'GET /projects': () => json(200, [project]),
       });
 
-      const item = await card(project.name);
+      const item = await openSettings(project);
       expect(
         await within(item).findByText(new RegExp(SHARING_DISABLED)),
       ).toBeTruthy();
@@ -327,7 +334,7 @@ describe('Project privacy', () => {
         'GET /projects': () => json(200, [project]),
       });
 
-      const item = await card(project.name);
+      const item = await openSettings(project);
       await within(item).findByText(NO_RECALL);
       expect(within(item).queryByText(new RegExp(SHARING_DISABLED))).toBeNull();
     });

@@ -7,6 +7,7 @@ import { ProjectsModule } from '../projects/projects.module';
 import { CollectionSyncController } from './controllers/collection-sync.controller';
 import { IndexJobsController } from './controllers/index-jobs.controller';
 import { ProjectSyncController } from './controllers/project-sync.controller';
+import { SourceJobsController } from './controllers/source-jobs.controller';
 import { DocumentIndexerService } from './services/document-indexer.service';
 import { FileIndexerService } from './services/file-indexer.service';
 import { IndexJobRunnerService } from './services/index-job-runner.service';
@@ -26,6 +27,7 @@ import { SourceChangesService } from './services/source-changes.service';
     IndexJobsController,
     CollectionSyncController,
     ProjectSyncController,
+    SourceJobsController,
   ],
   providers: [
     IndexJobsService,

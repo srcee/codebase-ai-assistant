@@ -12,6 +12,8 @@ import {
   documentCollectionResponseFactory,
   documentSummaryFactory,
   faker,
+  indexJobHistoryItemFactory,
+  indexJobHistoryResponseFactory,
   indexJobResponseFactory,
   projectResponseFactory,
   settingsResponseFactory,
@@ -36,6 +38,24 @@ const bodies = (fetchMock: ReturnType<typeof mockApi>, method: string) =>
 
 const card = (name: string) => screen.findByRole('listitem', { name });
 
+/** A source's card with its details open, as a failed job opens them by itself. */
+const openSource = async (name: string) => {
+  const item = await card(name);
+  const toggle = within(item).queryByRole('button', {
+    name: `Show details of ${name}`,
+  });
+  if (toggle) fireEvent.click(toggle);
+  return item;
+};
+
+/** Picks an entry of the project's "Add source" menu. */
+const chooseAddSource = async (projectName: string, entry: string) => {
+  fireEvent.click(
+    await screen.findByRole('button', { name: `Add source to ${projectName}` }),
+  );
+  fireEvent.click(await screen.findByRole('menuitem', { name: entry }));
+};
+
 const openProjects = async (routes: Routes) => {
   const fetchMock = mockApi(routes);
   render(<App />);
@@ -44,8 +64,25 @@ const openProjects = async (routes: Routes) => {
   return fetchMock;
 };
 
+/** Opens the project's details, then its Settings tab. */
+const openSettings = async ({ name }: { name: string }) => {
+  fireEvent.click(await screen.findByRole('button', { name: `Open ${name}` }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }));
+  return screen.findByRole('region', { name });
+};
+
 describe('Projects view', () => {
   const project = projectResponseFactory.build();
+
+  /** Opens the Projects page and then the project, which shows its Sources tab. */
+  const openDetail = async (routes: Routes) => {
+    const fetchMock = await openProjects(routes);
+    fireEvent.click(
+      await screen.findByRole('button', { name: `Open ${project.name}` }),
+    );
+    await screen.findByRole('region', { name: project.name });
+    return fetchMock;
+  };
   const projectRoutes = (extra: Routes): Routes => ({
     'GET /projects': () => json(200, [project]),
     ...extra,
@@ -56,7 +93,7 @@ describe('Projects view', () => {
   });
 
   describe('projects', () => {
-    it('creates a project and lists it', async () => {
+    it('creates a project and opens it', async () => {
       const request = createProjectRequestFactory.build();
       let created: ProjectResponse[] = [];
       const fetchMock = await openProjects({
@@ -77,7 +114,9 @@ describe('Projects view', () => {
       });
       fireEvent.click(within(form).getByRole('button'));
 
-      expect(await card(request.name)).toBeTruthy();
+      expect(
+        await screen.findByRole('region', { name: request.name }),
+      ).toBeTruthy();
       expect(bodies(fetchMock, 'POST')).toEqual([{ name: request.name }]);
     });
 
@@ -96,7 +135,95 @@ describe('Projects view', () => {
       );
     });
 
-    it('renames a project', async () => {
+    it('shows a card per project with its sources and the worst status', async () => {
+      const ready = codebaseResponseFactory.build({
+        projectId: project.id,
+        status: 'ready',
+      });
+      const failed = documentCollectionResponseFactory.build({
+        projectId: project.id,
+        status: 'failed',
+      });
+      const empty = projectResponseFactory.build({ description: null });
+      const elsewhere = codebaseResponseFactory.build({
+        projectId: empty.id,
+        status: 'indexing',
+      });
+      await openProjects({
+        'GET /projects': () => json(200, [project, empty]),
+        'GET /codebases': () => json(200, [ready, elsewhere]),
+        'GET /document-collections': () => json(200, [failed]),
+      });
+
+      const full = await card(project.name);
+      expect(within(full).getByText('1 failed')).toBeTruthy();
+      expect(within(full).getByText(/1 repository/)).toBeTruthy();
+      expect(within(full).getByText(/1 documentation source\b/)).toBeTruthy();
+      const other = await card(empty.name);
+      expect(within(other).getByText('Indexing')).toBeTruthy();
+      expect(within(other).getByText('No description')).toBeTruthy();
+      expect(within(other).getByText(/0 documentation sources/)).toBeTruthy();
+      expect(screen.queryByText(ready.name)).toBeNull();
+    });
+
+    it('opens a project, goes back to the overview, and opens it again', async () => {
+      await openProjects(projectRoutes({}));
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: `Open ${project.name}` }),
+      );
+      const detail = await screen.findByRole('region', { name: project.name });
+      expect(within(detail).getByRole('tab', { name: 'Sources' })).toBeTruthy();
+      expect(
+        within(detail).getByRole('tab', { name: 'Activity' }),
+      ).toBeTruthy();
+      expect(
+        within(detail).getByRole('tab', { name: 'Settings' }),
+      ).toBeTruthy();
+
+      fireEvent.click(
+        within(detail).getByRole('button', { name: 'Back to projects' }),
+      );
+      expect(
+        await screen.findByRole('list', { name: 'Projects' }),
+      ).toBeTruthy();
+      expect(screen.queryByRole('region', { name: project.name })).toBeNull();
+    });
+
+    it('keeps the open project when switching to chat and back', async () => {
+      await openProjects(projectRoutes({}));
+      fireEvent.click(
+        await screen.findByRole('button', { name: `Open ${project.name}` }),
+      );
+      await screen.findByRole('region', { name: project.name });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Chat' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
+
+      expect(
+        await screen.findByRole('region', { name: project.name }),
+      ).toBeTruthy();
+    });
+
+    it('asks in chat about the project, making it the chat scope', async () => {
+      await openProjects(projectRoutes({}));
+      fireEvent.click(
+        await screen.findByRole('button', { name: `Open ${project.name}` }),
+      );
+
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: `Ask in chat about ${project.name}`,
+        }),
+      );
+
+      const select = (await screen.findByLabelText(
+        'Ask about',
+      )) as HTMLSelectElement;
+      expect(select.value).toBe(project.id);
+    });
+
+    it('renames a project from its settings', async () => {
       let current = project;
       const fetchMock = await openProjects({
         'GET /projects': () => json(200, [current]),
@@ -108,17 +235,23 @@ describe('Projects view', () => {
           return json(200, current);
         },
       });
-      const item = await card(project.name);
+      await openSettings(project);
+      const form = await screen.findByRole('form', {
+        name: `Rename ${project.name}`,
+      });
+      const save = within(form).getByRole('button', {
+        name: 'Save name',
+      }) as HTMLButtonElement;
+      expect(save.disabled).toBe(true);
 
-      fireEvent.click(
-        within(item).getByRole('button', { name: `Rename ${project.name}` }),
-      );
-      fireEvent.change(within(item).getByLabelText('Project name'), {
+      fireEvent.change(within(form).getByLabelText('Project name'), {
         target: { value: ' Renamed ' },
       });
-      fireEvent.click(within(item).getByRole('button', { name: 'Save name' }));
+      fireEvent.click(save);
 
-      expect(await card('Renamed')).toBeTruthy();
+      expect(
+        await screen.findByRole('region', { name: 'Renamed' }),
+      ).toBeTruthy();
       expect(bodies(fetchMock, 'PATCH')).toEqual([{ name: 'Renamed' }]);
     });
 
@@ -139,7 +272,7 @@ describe('Projects view', () => {
       fireEvent.change(select, { target: { value: project.id } });
 
       fireEvent.click(screen.getByRole('button', { name: 'Projects' }));
-      const item = await card(project.name);
+      const item = await openSettings(project);
       const label = `Delete project ${project.name}`;
       fireEvent.click(within(item).getByRole('button', { name: label }));
       fireEvent.click(within(item).getByRole('button', { name: 'Cancel' }));
@@ -178,7 +311,7 @@ describe('Projects view', () => {
         relativePath: null,
       });
       const elsewhere = codebaseResponseFactory.build();
-      await openProjects(
+      await openDetail(
         projectRoutes({
           'GET /codebases': () => json(200, [codebase, elsewhere]),
           'GET /document-collections': () => json(200, [linked, uploaded]),
@@ -208,7 +341,11 @@ describe('Projects view', () => {
       });
       expect(within(repository).getByText('ready')).toBeTruthy();
       expect(within(repository).getByText('linked')).toBeTruthy();
-      expect(await within(repository).findByText(/Job succeeded/)).toBeTruthy();
+      expect(
+        await within(repository).findByText(
+          /\d+ changed, \d+ unchanged, 0 removed/,
+        ),
+      ).toBeTruthy();
       expect(within(code).queryByText(elsewhere.name)).toBeNull();
       const folder = await within(docs).findByRole('listitem', {
         name: linked.name,
@@ -256,11 +393,7 @@ describe('Projects view', () => {
           ...extra,
         });
       const openPicker = async () => {
-        fireEvent.click(
-          await screen.findByRole('button', {
-            name: `Add folder to ${project.name}`,
-          }),
-        );
+        await chooseAddSource(project.name, 'Link a folder');
         return screen.findByRole('dialog');
       };
       const open = async (dialog: HTMLElement, name: string) =>
@@ -275,7 +408,7 @@ describe('Projects view', () => {
         const created = codebaseResponseFactory.build({
           projectId: project.id,
         });
-        const fetchMock = await openProjects(
+        const fetchMock = await openDetail(
           folderRoutes({
             [`POST /projects/${project.id}/sources`]: () => json(201, created),
           }),
@@ -312,7 +445,7 @@ describe('Projects view', () => {
       });
 
       it('offers documentation for a folder without .git', async () => {
-        const fetchMock = await openProjects(
+        const fetchMock = await openDetail(
           folderRoutes({
             [`POST /projects/${project.id}/sources`]: () =>
               json(
@@ -347,7 +480,7 @@ describe('Projects view', () => {
 
       it('goes back up through the breadcrumb and shows a server error on the last step', async () => {
         const message = faker.lorem.sentence();
-        await openProjects(
+        await openDetail(
           folderRoutes({
             [`POST /projects/${project.id}/sources`]: () =>
               json(409, { message }),
@@ -377,7 +510,7 @@ describe('Projects view', () => {
 
       it('shows a refusal from the folder browser', async () => {
         const message = 'Folder is not available.';
-        await openProjects(
+        await openDetail(
           projectRoutes({
             'GET /folders/roots': () => json(200, { roots: [home] }),
             'GET /folders': () => json(400, { message }),
@@ -391,52 +524,45 @@ describe('Projects view', () => {
       });
     });
 
-    it('adds an upload source of the chosen kind to the project', async () => {
-      const fetchMock = await openProjects(
-        projectRoutes({
-          [`POST /projects/${project.id}/sources`]: (init) =>
-            json(201, {
-              ...codebaseResponseFactory.build({ projectId: project.id }),
-              ...JSON.parse(String(init?.body)),
-            }),
-        }),
-      );
-      const form = await screen.findByRole('form', {
-        name: 'Add an upload source',
-      });
+    it.each([
+      ['Code', 'code_repository', 'Uploads'],
+      ['Documentation', 'document_collection', 'Specs'],
+    ] as const)(
+      'adds an upload source of the %s kind to the project',
+      async (kindLabel, kind, name) => {
+        const fetchMock = await openDetail(
+          projectRoutes({
+            [`POST /projects/${project.id}/sources`]: (init) =>
+              json(201, {
+                ...codebaseResponseFactory.build({ projectId: project.id }),
+                ...JSON.parse(String(init?.body)),
+              }),
+          }),
+        );
+        await chooseAddSource(project.name, 'Upload files');
+        const form = await screen.findByRole('form', {
+          name: 'Add an upload source',
+        });
 
-      fireEvent.change(within(form).getByLabelText('Upload source name'), {
-        target: { value: ' Uploads ' },
-      });
-      fireEvent.click(
-        within(form).getByRole('button', { name: 'Add upload source' }),
-      );
-      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(1));
-      await vi.waitFor(() =>
-        expect(
-          (
-            within(form).getByLabelText(
-              'Upload source name',
-            ) as HTMLInputElement
-          ).value,
-        ).toBe(''),
-      );
-      fireEvent.click(
-        within(form).getByRole('radio', { name: 'Documentation' }),
-      );
-      fireEvent.change(within(form).getByLabelText('Upload source name'), {
-        target: { value: 'Specs' },
-      });
-      fireEvent.click(
-        within(form).getByRole('button', { name: 'Add upload source' }),
-      );
-      await vi.waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(2));
+        fireEvent.click(within(form).getByRole('radio', { name: kindLabel }));
+        fireEvent.change(within(form).getByLabelText('Upload source name'), {
+          target: { value: ` ${name} ` },
+        });
+        fireEvent.click(
+          within(form).getByRole('button', { name: 'Add upload source' }),
+        );
 
-      expect(bodies(fetchMock, 'POST')).toEqual([
-        { kind: 'code_repository', origin: 'upload', name: 'Uploads' },
-        { kind: 'document_collection', origin: 'upload', name: 'Specs' },
-      ]);
-    });
+        await vi.waitFor(() =>
+          expect(bodies(fetchMock, 'POST')).toEqual([
+            { kind, origin: 'upload', name },
+          ]),
+        );
+        // The dialog closes once the source exists.
+        await vi.waitFor(() =>
+          expect(document.querySelector('[role="dialog"]')).toBeNull(),
+        );
+      },
+    );
 
     it('re-indexes the linked sources of a project and shows removed files', async () => {
       const codebase = codebaseResponseFactory.build({
@@ -445,7 +571,7 @@ describe('Projects view', () => {
       });
       const job = indexJobResponseFactory.build({ sourceId: codebase.id });
       let reindexed = false;
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         projectRoutes({
           'GET /codebases': () => json(200, [codebase]),
           [`GET /codebases/${codebase.id}/index-jobs/latest`]: () =>
@@ -467,7 +593,7 @@ describe('Projects view', () => {
           },
         }),
       );
-      const repository = await card(codebase.name);
+      const repository = await openSource(codebase.name);
       await within(repository).findByText('Not indexed yet.');
 
       fireEvent.click(
@@ -500,7 +626,7 @@ describe('Projects view', () => {
         finishedAt: running.createdAt,
       };
       let started = false;
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         projectRoutes({
           'GET /codebases': () => json(200, [codebase]),
           [`POST /sources/${codebase.id}/index`]: () => {
@@ -511,7 +637,7 @@ describe('Projects view', () => {
             started ? json(200, { job: done, issues: [] }) : noJob(),
         }),
       );
-      const repository = await card(codebase.name);
+      const repository = await openSource(codebase.name);
       await within(repository).findByText('Not indexed yet.');
 
       fireEvent.click(
@@ -556,7 +682,7 @@ describe('Projects view', () => {
         status: 'skipped' as const,
         reason: 'too-large',
       };
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         projectRoutes({
           'GET /codebases': () => json(200, [codebase]),
           [`GET /codebases/${codebase.id}/index-jobs/latest`]: latest({
@@ -567,7 +693,7 @@ describe('Projects view', () => {
             json(409, { message: 'A job is already active.' }),
         }),
       );
-      const repository = await card(codebase.name);
+      const repository = await openSource(codebase.name);
 
       expect(
         await within(repository).findByText(String(failed.errorSummary)),
@@ -588,12 +714,83 @@ describe('Projects view', () => {
       expect(calls(fetchMock, 'POST')).toHaveLength(1);
     });
 
+    it('keeps the job details closed until asked, but opens them for a failed job', async () => {
+      const fine = codebaseResponseFactory.build({
+        projectId: project.id,
+        status: 'ready',
+      });
+      const broken = codebaseResponseFactory.build({
+        projectId: project.id,
+        status: 'failed',
+      });
+      const fineJob = indexJobResponseFactory.build({
+        sourceId: fine.id,
+        status: 'succeeded',
+        filesDiscovered: 150,
+        filesIndexed: 2,
+        filesSkipped: 3,
+        filesFailed: 1,
+        chunksWritten: 9,
+      });
+      const brokenJob = indexJobResponseFactory.build({
+        sourceId: broken.id,
+        status: 'failed',
+        errorSummary: 'Embedding service unavailable.',
+      });
+      await openDetail(
+        projectRoutes({
+          'GET /codebases': () => json(200, [fine, broken]),
+          [`GET /codebases/${fine.id}/index-jobs/latest`]: latest({
+            job: fineJob,
+            issues: [],
+          }),
+          [`GET /codebases/${broken.id}/index-jobs/latest`]: latest({
+            job: brokenJob,
+            issues: [],
+          }),
+        }),
+      );
+      const fineCard = await card(fine.name);
+      const brokenCard = await card(broken.name);
+
+      expect(
+        await within(brokenCard).findByText('Embedding service unavailable.'),
+      ).toBeTruthy();
+      expect(
+        within(fineCard).queryByRole('list', { name: 'Run counts' }),
+      ).toBeNull();
+
+      fireEvent.click(
+        within(fineCard).getByRole('button', {
+          name: `Show details of ${fine.name}`,
+        }),
+      );
+
+      // The unchanged files are what is left after the ones the run touched.
+      const counts = await within(fineCard).findByRole('list', {
+        name: 'Run counts',
+      });
+      expect(within(counts).getByText('2 new or changed')).toBeTruthy();
+      expect(within(counts).getByText('144 unchanged')).toBeTruthy();
+      expect(within(counts).getByText('3 skipped')).toBeTruthy();
+      expect(within(counts).getByText('1 failed')).toBeTruthy();
+      expect(within(counts).getByText('9 chunks written')).toBeTruthy();
+      fireEvent.click(
+        within(fineCard).getByRole('button', {
+          name: `Hide details of ${fine.name}`,
+        }),
+      );
+      expect(
+        within(fineCard).queryByRole('list', { name: 'Run counts' }),
+      ).toBeNull();
+    });
+
     it('re-indexes a collection', async () => {
       const collection = documentCollectionResponseFactory.build({
         projectId: project.id,
         origin: 'folder',
       });
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         projectRoutes({
           'GET /document-collections': () => json(200, [collection]),
           [`GET /document-collections/${collection.id}/index-jobs/latest`]:
@@ -607,7 +804,7 @@ describe('Projects view', () => {
             ),
         }),
       );
-      const folder = await card(collection.name);
+      const folder = await openSource(collection.name);
       expect(within(folder).queryByText(/changes? available/)).toBeNull();
 
       fireEvent.click(
@@ -625,7 +822,7 @@ describe('Projects view', () => {
     it('deletes a source after a confirmation', async () => {
       const codebase = codebaseResponseFactory.build({ projectId: project.id });
       let deleted = false;
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         projectRoutes({
           'GET /codebases': () => json(200, deleted ? [] : [codebase]),
           [`GET /codebases/${codebase.id}/index-jobs/latest`]: noJob,
@@ -635,7 +832,7 @@ describe('Projects view', () => {
           },
         }),
       );
-      const repository = await card(codebase.name);
+      const repository = await openSource(codebase.name);
       const label = `Delete ${codebase.name}`;
 
       fireEvent.click(within(repository).getByRole('button', { name: label }));
@@ -649,6 +846,115 @@ describe('Projects view', () => {
 
       expect(await screen.findByText('No repositories yet.')).toBeTruthy();
       expect(calls(fetchMock, 'DELETE')).toHaveLength(1);
+    });
+  });
+
+  describe('activity', () => {
+    const checkout = codebaseResponseFactory.build({
+      projectId: project.id,
+      name: 'checkout',
+    });
+    const runbooks = documentCollectionResponseFactory.build({
+      projectId: project.id,
+      name: 'runbooks',
+    });
+    const minutesAgo = (minutes: number) =>
+      new Date(Date.now() - minutes * 60_000).toISOString();
+    const runOf = (
+      sourceId: string,
+      minutes: number,
+      overrides: Parameters<typeof indexJobResponseFactory.build>[0] = {},
+      filesRemoved = 0,
+    ) =>
+      indexJobHistoryItemFactory.build({
+        job: indexJobResponseFactory.build({
+          sourceId,
+          createdAt: minutesAgo(minutes),
+          startedAt: minutesAgo(minutes),
+          finishedAt: minutesAgo(minutes - 1),
+          ...overrides,
+        }),
+        filesRemoved,
+      });
+    const history =
+      (...items: ReturnType<typeof runOf>[]) =>
+      () =>
+        json(200, indexJobHistoryResponseFactory.build({ items }));
+
+    const openActivity = async (routes: Routes) => {
+      await openDetail(
+        projectRoutes({
+          'GET /codebases': () => json(200, [checkout]),
+          'GET /document-collections': () => json(200, [runbooks]),
+          [`GET /codebases/${checkout.id}/index-jobs/latest`]: noJob,
+          [`GET /document-collections/${runbooks.id}/index-jobs/latest`]: noJob,
+          [`GET /document-collections/${runbooks.id}/changes`]: () =>
+            json(200, { new: 0, changed: 0, removed: 0 }),
+          [`GET /sources/${checkout.id}/index-jobs`]: history(),
+          [`GET /sources/${runbooks.id}/index-jobs`]: history(),
+          ...routes,
+        }),
+      );
+      fireEvent.click(await screen.findByRole('tab', { name: 'Activity' }));
+    };
+
+    const sourceNames = () =>
+      screen.queryAllByText(/^(checkout|runbooks)$/).map((e) => e.textContent);
+
+    it('merges the runs of every source, newest first, and filters the failed ones', async () => {
+      await openActivity({
+        [`GET /sources/${checkout.id}/index-jobs`]: history(
+          runOf(checkout.id, 3, {
+            status: 'failed',
+            errorSummary: 'Embedding service unavailable.',
+          }),
+          runOf(checkout.id, 1_440, {
+            filesDiscovered: 10,
+            filesIndexed: 10,
+            filesSkipped: 0,
+          }),
+        ),
+        [`GET /sources/${runbooks.id}/index-jobs`]: history(
+          runOf(
+            runbooks.id,
+            10,
+            { filesDiscovered: 40, filesIndexed: 1, filesSkipped: 0 },
+            4,
+          ),
+        ),
+      });
+
+      await vi.waitFor(() =>
+        expect(sourceNames()).toEqual(['checkout', 'runbooks', 'checkout']),
+      );
+      expect(screen.getByText('Embedding service unavailable.')).toBeTruthy();
+      expect(screen.getByText('4 removed')).toBeTruthy();
+      expect(screen.getByText('39 unchanged')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('radio', { name: 'Failed' }));
+
+      expect(sourceNames()).toEqual(['checkout']);
+      expect(screen.queryByText('39 unchanged')).toBeNull();
+    });
+
+    it('says so when nothing was indexed yet', async () => {
+      await openActivity({});
+
+      expect(await screen.findByText('No re-index yet.')).toBeTruthy();
+    });
+
+    it('shows when the history of a source cannot be read, and the runs of the others', async () => {
+      const message = faker.lorem.sentence();
+      await openActivity({
+        [`GET /sources/${checkout.id}/index-jobs`]: () =>
+          json(500, { message }),
+        [`GET /sources/${runbooks.id}/index-jobs`]: history(
+          runOf(runbooks.id, 5),
+        ),
+      });
+
+      expect((await screen.findByRole('alert')).textContent).toBe(message);
+      expect(sourceNames()).toEqual(['runbooks']);
     });
   });
 
@@ -684,7 +990,7 @@ describe('Projects view', () => {
         skipped: [{ logicalPath: '.env', reason: 'secret-filename' }],
         job: indexJobResponseFactory.build({ sourceId: collection.id }),
       };
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         routes({
           [`GET ${files}`]: () =>
             json(200, {
@@ -697,7 +1003,7 @@ describe('Projects view', () => {
           },
         }),
       );
-      const uploads = await card(collection.name);
+      const uploads = await openSource(collection.name);
       await within(uploads).findByText(kept.logicalPath);
 
       choose([new File(['# Roles'], 'roles.md'), new File(['x'], '.env')]);
@@ -714,13 +1020,13 @@ describe('Projects view', () => {
 
     it('shows an upload rejection from the API', async () => {
       const message = faker.lorem.sentence();
-      await openProjects(
+      await openDetail(
         routes({
           [`GET ${files}`]: () => json(200, { items: [], nextCursor: null }),
           [`POST ${files}`]: () => json(413, { statusCode: 413, message }),
         }),
       );
-      const uploads = await card(collection.name);
+      const uploads = await openSource(collection.name);
       await within(uploads).findByText('No files yet.');
 
       choose([new File(['x'], 'a.md')]);
@@ -732,7 +1038,7 @@ describe('Projects view', () => {
 
     it('pages and deletes documents after a confirmation', async () => {
       const [first, second] = documentSummaryFactory.buildList(2);
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         routes({
           [`GET ${files}`]: (_init, url) =>
             url.includes('cursor=')
@@ -741,7 +1047,7 @@ describe('Projects view', () => {
           [`DELETE ${files}/*`]: () => new Response(null, { status: 204 }),
         }),
       );
-      const uploads = await card(collection.name);
+      const uploads = await openSource(collection.name);
       fireEvent.click(
         await within(uploads).findByRole('button', { name: 'More files' }),
       );
@@ -821,8 +1127,8 @@ describe('Projects view', () => {
     };
 
     it('shows the upload controls of a code upload source', async () => {
-      await openProjects(routes({}));
-      const source = await card(code.name);
+      await openDetail(routes({}));
+      const source = await openSource(code.name);
 
       expect(within(source).getByText('uploaded')).toBeTruthy();
       expect(within(source).getByText('Upload files')).toBeTruthy();
@@ -831,10 +1137,10 @@ describe('Projects view', () => {
     });
 
     it('sends a picked folder with its relative paths and skips what the server would skip, showing it', async () => {
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         routes({ [`POST ${files}`]: () => json(201, outcome(1)) }),
       );
-      const source = await card(code.name);
+      const source = await openSource(code.name);
       await within(source).findByText('No files yet.');
 
       fireEvent.change(folderInput(), {
@@ -864,7 +1170,7 @@ describe('Projects view', () => {
     it('sends the files in batches and asks for the index job only on the last one', async () => {
       const job = indexJobResponseFactory.build({ sourceId: code.id });
       let call = 0;
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         routes(
           {
             [`POST ${files}`]: () =>
@@ -873,7 +1179,7 @@ describe('Projects view', () => {
           2,
         ),
       );
-      const source = await card(code.name);
+      const source = await openSource(code.name);
       await within(source).findByText('No files yet.');
 
       fireEvent.change(folderInput(), {
@@ -896,10 +1202,10 @@ describe('Projects view', () => {
     });
 
     it('reads a dropped folder, leaving out excluded folders without reading them', async () => {
-      const fetchMock = await openProjects(
+      const fetchMock = await openDetail(
         routes({ [`POST ${files}`]: () => json(201, outcome(2)) }),
       );
-      const source = await card(code.name);
+      const source = await openSource(code.name);
       await within(source).findByText('No files yet.');
       const fileEntry = (name: string) => ({
         isFile: true,
@@ -943,7 +1249,7 @@ describe('Projects view', () => {
     it('shows the batch that failed and the API message', async () => {
       const message = faker.lorem.sentence();
       let call = 0;
-      await openProjects(
+      await openDetail(
         routes(
           {
             [`POST ${files}`]: () =>
@@ -952,7 +1258,7 @@ describe('Projects view', () => {
           1,
         ),
       );
-      const source = await card(code.name);
+      const source = await openSource(code.name);
       await within(source).findByText('No files yet.');
 
       fireEvent.change(folderInput(), {

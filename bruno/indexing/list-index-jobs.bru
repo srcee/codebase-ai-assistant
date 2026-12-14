@@ -1,0 +1,19 @@
+meta {
+  name: List index jobs of a source
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/sources/{{sourceId}}/index-jobs?limit=20
+  body: none
+  auth: inherit
+}
+
+vars:pre-request {
+  sourceId: 524732ac-8a03-4576-85cf-7dcdc402fece
+}
+
+assert {
+  res.status: eq 200
+}

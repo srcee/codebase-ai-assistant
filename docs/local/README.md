@@ -42,3 +42,4 @@ Progress overview. Each item file has the details; update the checkbox when its 
 - [ ] [021 Similar past changes and co-changed files](improvements/021-mcp-similar-changes.md): needs its own stage and decision
 - [x] [022 Index everything that is not git-ignored](improvements/022-index-everything-not-git-ignored.md): fixed in PR #43
 - [ ] [023 Retrieval recall evaluation](improvements/023-retrieval-recall-evaluation.md)
+- [ ] [024 URL routing in the web UI](improvements/024-ui-routing.md)
