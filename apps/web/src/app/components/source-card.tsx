@@ -16,6 +16,8 @@ import {
 } from '@mantine/core';
 import {
   IconAlertCircle,
+  IconChevronDown,
+  IconChevronRight,
   IconCloudUpload,
   IconFolder,
   IconGitBranch,
@@ -26,6 +28,7 @@ import { deleteResource, errorMessage } from '../api/http';
 import { useIndexJob } from '../hooks/use-index-job';
 import type { SourceRef } from '../types/source-ref';
 import { sourcePath } from '../utils/source-paths';
+import { summarizeLatestJob } from '../utils/summarize-latest-job';
 import { ChangesBadge } from './changes-badge';
 import { SourceFiles } from './source-files';
 import { ConfirmButton } from './confirm-button';
@@ -67,6 +70,8 @@ export function SourceCard({
 }: SourceCardProps) {
   const job = useIndexJob(source, onChanged);
   const [error, setError] = useState<string | null>(null);
+  // Until the user chooses, a failed job opens the details so the reason is not hidden.
+  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
   const action = 'Re-index';
   const busy = job.active || job.starting;
   const { refresh } = job;
@@ -84,6 +89,8 @@ export function SourceCard({
     }
   };
 
+  const failed = job.latest?.job.status === 'failed';
+  const open = chosenOpen ?? failed;
   const shownError = error ?? job.error;
   const Icon =
     source.kind === 'codebase'
@@ -125,19 +132,40 @@ export function SourceCard({
                 ? 'Uploaded files'
                 : (relativePath ?? 'Folder outside the allowed roots')}
             </Text>
+            <Text size="xs" c={failed ? 'red' : 'dimmed'}>
+              {summarizeLatestJob(job.latest)}
+            </Text>
           </Stack>
         </Group>
         <Group gap="xs" wrap="nowrap">
+          <Button
+            variant="subtle"
+            color="gray"
+            size="xs"
+            aria-label={`${open ? 'Hide' : 'Show'} details of ${name}`}
+            aria-expanded={open}
+            leftSection={
+              open ? (
+                <IconChevronDown size={14} />
+              ) : (
+                <IconChevronRight size={14} />
+              )
+            }
+            onClick={() => setChosenOpen(!open)}
+          >
+            Details
+          </Button>
           <Button
             variant="light"
             size="xs"
             aria-label={`${action} ${name}`}
             disabled={busy}
-            loading={busy}
-            leftSection={<IconRefresh size={14} />}
+            leftSection={
+              busy ? <Loader size={12} /> : <IconRefresh size={14} />
+            }
             onClick={() => void job.start()}
           >
-            {action}
+            {busy ? 'Indexing…' : action}
           </Button>
           <ConfirmButton
             label={`Delete ${name}`}
@@ -146,33 +174,47 @@ export function SourceCard({
           />
         </Group>
       </Group>
-      <Card.Section withBorder inheritPadding py="sm" mt="md">
-        <IndexJobStatus
-          latest={job.latest}
-          retrying={busy}
-          onRetry={() => void job.start()}
-        />
-        {shownError && (
-          <Alert role="alert" color="red" mt="sm" icon={<IconAlertCircle />}>
-            {shownError}
-          </Alert>
-        )}
-      </Card.Section>
-      {origin === 'upload' && (
-        <Card.Section withBorder inheritPadding py="sm">
-          <SourceFiles
-            sourceId={source.id}
-            sourceName={name}
-            kind={
-              source.kind === 'codebase'
-                ? 'code_repository'
-                : 'document_collection'
-            }
-            limits={uploadLimits}
-            syncing={job.active}
-            onChanged={() => void job.refresh()}
-          />
-        </Card.Section>
+      {!open && shownError && (
+        <Alert role="alert" color="red" mt="sm" icon={<IconAlertCircle />}>
+          {shownError}
+        </Alert>
+      )}
+      {open && (
+        <div className={classes.details}>
+          <div className={classes.block}>
+            <IndexJobStatus
+              latest={job.latest}
+              retrying={busy}
+              onRetry={() => void job.start()}
+            />
+            {shownError && (
+              <Alert
+                role="alert"
+                color="red"
+                mt="sm"
+                icon={<IconAlertCircle />}
+              >
+                {shownError}
+              </Alert>
+            )}
+          </div>
+          {origin === 'upload' && (
+            <div className={classes.block}>
+              <SourceFiles
+                sourceId={source.id}
+                sourceName={name}
+                kind={
+                  source.kind === 'codebase'
+                    ? 'code_repository'
+                    : 'document_collection'
+                }
+                limits={uploadLimits}
+                syncing={job.active}
+                onChanged={() => void job.refresh()}
+              />
+            </div>
+          )}
+        </div>
       )}
     </Card>
   );

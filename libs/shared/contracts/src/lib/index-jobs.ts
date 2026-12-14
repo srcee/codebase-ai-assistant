@@ -29,3 +29,14 @@ export interface LatestIndexJobResponse {
   /** Removed, skipped, and failed files from the latest run, capped. */
   issues: IndexedFileIssue[];
 }
+
+export interface IndexJobHistoryItem {
+  job: IndexJobResponse;
+  /** Files that this run found gone from the folder and deleted from the index. */
+  filesRemoved: number;
+}
+
+export interface IndexJobHistoryResponse {
+  /** Newest first. */
+  items: IndexJobHistoryItem[];
+}

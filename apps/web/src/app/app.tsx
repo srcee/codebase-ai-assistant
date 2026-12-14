@@ -51,6 +51,7 @@ export function App() {
   const chat = useChat(conversations.refresh);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [view, setView] = useState<View>('chat');
+  const [openProjectId, setOpenProjectId] = useState<string | null>(null);
   const [navOpened, nav] = useDisclosure(false);
 
   const chooseProject = (id: string | null) => {
@@ -70,7 +71,13 @@ export function App() {
     void conversations.remove(id);
   };
 
+  const askInChat = (id: string) => {
+    chooseProject(id);
+    setView('chat');
+  };
+
   const deleteProject = (id: string) => {
+    if (openProjectId === id) setOpenProjectId(null);
     if (projectId === id) {
       setProjectId(null);
       chat.reset();
@@ -193,6 +200,9 @@ export function App() {
                 collections={scopes.collections}
                 sharingEnabled={sharingEnabled}
                 uploadLimits={uploadLimits}
+                selectedId={openProjectId}
+                onSelect={setOpenProjectId}
+                onAskInChat={askInChat}
                 onChanged={scopes.reload}
                 onDeleted={deleteProject}
               />

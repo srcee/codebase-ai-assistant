@@ -9,6 +9,7 @@ import {
   Button,
   Group,
   Paper,
+  SimpleGrid,
   Stack,
   Text,
   TextInput,
@@ -16,7 +17,8 @@ import {
 import { IconAlertCircle, IconPlus } from '@tabler/icons-react';
 import { useState, type FormEvent } from 'react';
 import { errorMessage, sendJson } from '../api/http';
-import { ProjectCard } from './project-card';
+import { ProjectDetail } from './project-detail';
+import { ProjectSummaryCard } from './project-summary-card';
 import classes from './projects-view.module.css';
 
 interface ProjectsViewProps {
@@ -26,11 +28,19 @@ interface ProjectsViewProps {
   /** Null while the setting is loading. */
   sharingEnabled: boolean | null;
   uploadLimits: UploadLimits;
+  /** The project whose details are open; null shows the overview. */
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onAskInChat: (id: string) => void;
   onChanged: () => void;
   onDeleted: (id: string) => void;
 }
 
-function CreateProjectForm({ onCreated }: { onCreated: () => void }) {
+function CreateProjectForm({
+  onCreated,
+}: {
+  onCreated: (project: ProjectResponse) => void;
+}) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,12 +49,12 @@ function CreateProjectForm({ onCreated }: { onCreated: () => void }) {
     event.preventDefault();
     setBusy(true);
     try {
-      await sendJson<ProjectResponse>('POST', '/projects', {
+      const created = await sendJson<ProjectResponse>('POST', '/projects', {
         name: name.trim(),
       });
       setName('');
       setError(null);
-      onCreated();
+      onCreated(created);
     } catch (caught) {
       setError(errorMessage(caught));
     } finally {
@@ -90,13 +100,47 @@ export function ProjectsView({
   collections,
   sharingEnabled,
   uploadLimits,
+  selectedId,
+  onSelect,
+  onAskInChat,
   onChanged,
   onDeleted,
 }: ProjectsViewProps) {
+  const sourcesOf = (project: ProjectResponse) => ({
+    codebases: codebases.filter(
+      (codebase) => codebase.projectId === project.id,
+    ),
+    collections: collections.filter(
+      (collection) => collection.projectId === project.id,
+    ),
+  });
+
+  // A project that is not listed (yet, or any more) falls back to the overview.
+  const selected = projects.find((project) => project.id === selectedId);
+  if (selected) {
+    return (
+      <ProjectDetail
+        project={selected}
+        {...sourcesOf(selected)}
+        sharingEnabled={sharingEnabled}
+        uploadLimits={uploadLimits}
+        onBack={() => onSelect(null)}
+        onAskInChat={onAskInChat}
+        onChanged={onChanged}
+        onDeleted={onDeleted}
+      />
+    );
+  }
+
   return (
     <Stack gap="lg">
       <Paper withBorder p="md" className={classes.formPanel}>
-        <CreateProjectForm onCreated={onChanged} />
+        <CreateProjectForm
+          onCreated={(created) => {
+            onChanged();
+            onSelect(created.id);
+          }}
+        />
       </Paper>
       {projects.length === 0 && (
         <Paper withBorder p="lg" className={classes.empty}>
@@ -106,24 +150,23 @@ export function ProjectsView({
           </Text>
         </Paper>
       )}
-      <ul className={classes.list} aria-label="Projects">
+      <SimpleGrid
+        component="ul"
+        cols={{ base: 1, sm: 2, lg: 3 }}
+        spacing="md"
+        className={classes.grid}
+        aria-label="Projects"
+      >
         {projects.map((project) => (
-          <ProjectCard
-            key={project.id}
-            project={project}
-            codebases={codebases.filter(
-              (codebase) => codebase.projectId === project.id,
-            )}
-            collections={collections.filter(
-              (collection) => collection.projectId === project.id,
-            )}
-            sharingEnabled={sharingEnabled}
-            uploadLimits={uploadLimits}
-            onChanged={onChanged}
-            onDeleted={onDeleted}
-          />
+          <li key={project.id} aria-label={project.name}>
+            <ProjectSummaryCard
+              project={project}
+              {...sourcesOf(project)}
+              onOpen={() => onSelect(project.id)}
+            />
+          </li>
         ))}
-      </ul>
+      </SimpleGrid>
     </Stack>
   );
 }

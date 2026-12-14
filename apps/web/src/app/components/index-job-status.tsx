@@ -2,7 +2,7 @@ import type {
   IndexJobStatus as JobStatus,
   LatestIndexJobResponse,
 } from '@codebase-ai/contracts';
-import { Button, Group, Progress, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Button, Group, Stack, Text, ThemeIcon } from '@mantine/core';
 import {
   IconCircleCheck,
   IconClock,
@@ -10,7 +10,11 @@ import {
   IconRefresh,
   IconX,
 } from '@tabler/icons-react';
+import { formatDuration } from '../utils/format-duration';
+import { formatRelativeTime } from '../utils/format-relative-time';
+import { jobCounts, jobDurationMs } from '../utils/job-counts';
 import classes from './index-job-status.module.css';
+import { RunCounts } from './run-counts';
 
 interface IndexJobStatusProps {
   latest: LatestIndexJobResponse | null;
@@ -30,6 +34,21 @@ const JOB_STYLES: Record<
   failed: { color: 'red', Icon: IconX },
 };
 
+/** When the run ended and how long it took, or that it is still going. */
+function timing(latest: LatestIndexJobResponse): string {
+  const { job } = latest;
+  if (!job.finishedAt) {
+    return job.status === 'queued'
+      ? 'waiting to start'
+      : `started ${formatRelativeTime(job.startedAt ?? job.createdAt)}`;
+  }
+  const duration = jobDurationMs(job);
+  const ended = formatRelativeTime(job.finishedAt);
+  return duration === null
+    ? `finished ${ended}`
+    : `finished ${ended}, took ${formatDuration(duration)}`;
+}
+
 export function IndexJobStatus({
   latest,
   onRetry,
@@ -44,6 +63,7 @@ export function IndexJobStatus({
   const { job, issues } = latest;
   const removed = issues.filter((issue) => issue.status === 'removed');
   const skippedOrFailed = issues.filter((issue) => issue.status !== 'removed');
+  const counts = jobCounts(job, removed.length);
   const { color, Icon } = JOB_STYLES[job.status];
   const active = job.status === 'queued' || job.status === 'running';
   return (
@@ -53,18 +73,24 @@ export function IndexJobStatus({
           <Icon size={14} />
         </ThemeIcon>
         <Text size="sm">
-          Job {job.status}: {job.filesIndexed} of {job.filesDiscovered} files
-          indexed, {job.filesSkipped} skipped, {job.filesFailed} failed,{' '}
-          {job.chunksWritten} chunks.
+          Job {job.status}, {timing(latest)}.
         </Text>
       </Group>
-      {active && job.filesDiscovered > 0 && (
-        <Progress
-          size="sm"
-          animated
-          value={(job.filesIndexed / job.filesDiscovered) * 100}
-          aria-label="Indexing progress"
-        />
+      {active ? (
+        <>
+          {/* The total is only known when the run ends, so the bar cannot show a share. */}
+          <div
+            role="progressbar"
+            aria-label="Indexing progress"
+            className={classes.indeterminate}
+          />
+          <Text size="xs" c="dimmed">
+            {counts.processed} files checked so far, {counts.changed} new or
+            changed.
+          </Text>
+        </>
+      ) : (
+        <RunCounts counts={counts} />
       )}
       {job.errorSummary && (
         <Text size="sm" c="red">
@@ -101,7 +127,12 @@ export function IndexJobStatus({
       )}
       {skippedOrFailed.length > 0 && (
         <details className={classes.issues}>
-          <summary>{skippedOrFailed.length} skipped or failed files</summary>
+          <summary>
+            {skippedOrFailed.length} files currently skipped or failed
+          </summary>
+          <Text size="xs" c="dimmed">
+            The state of the source now, not only of this run.
+          </Text>
           <ul aria-label="Skipped or failed files">
             {skippedOrFailed.map((issue) => (
               <li key={issue.relativePath}>

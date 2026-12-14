@@ -13,3 +13,39 @@
   font-family: var(--mantine-font-family-monospace);
   font-size: var(--mantine-font-size-xs);
 }
+
+.indeterminate {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--mantine-radius-xl);
+  background: var(--mantine-color-default-border);
+}
+
+.indeterminate::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 35%;
+  border-radius: inherit;
+  background: var(--mantine-primary-color-filled);
+  animation: slide 1.4s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indeterminate::after {
+    width: 100%;
+    opacity: 0.4;
+    animation: none;
+  }
+}

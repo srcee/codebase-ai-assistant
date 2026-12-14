@@ -5,10 +5,11 @@ import {
   NotFoundException,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import type {
   DocumentOrigin,
   IndexedFileIssue,
+  IndexJobHistoryResponse,
   LatestIndexJobResponse,
   SourceKind,
 } from '@codebase-ai/contracts';
@@ -27,6 +28,7 @@ type IndexJobRow = typeof indexJobs.$inferSelect;
 
 const ACTIVE_STATUSES = ['queued', 'running'];
 const MAX_ISSUES = 500;
+export const DEFAULT_HISTORY_LIMIT = 20;
 const REMOVED_INSERT_BATCH = 500;
 const INTERRUPTED_SUMMARY = 'Interrupted by an API restart.';
 
@@ -208,6 +210,45 @@ export class IndexJobsService implements OnApplicationBootstrap {
       .from(sources)
       .where(sourceWithId(sourceId));
     return Boolean(row);
+  }
+
+  /** Past runs of a source, newest first, each with the number of files it removed. */
+  async history(
+    sourceId: string,
+    limit = DEFAULT_HISTORY_LIMIT,
+  ): Promise<IndexJobHistoryResponse> {
+    if (!(await this.sourceExists(sourceId))) {
+      throw new NotFoundException('Source not found.');
+    }
+    const db = this.database.db;
+    const rows = await db
+      .select()
+      .from(indexJobs)
+      .where(eq(indexJobs.sourceId, sourceId))
+      .orderBy(desc(indexJobs.createdAt))
+      .limit(limit);
+    if (rows.length === 0) return { items: [] };
+
+    const removed = await db
+      .select({
+        jobId: indexJobRemovedFiles.jobId,
+        total: count(),
+      })
+      .from(indexJobRemovedFiles)
+      .where(
+        inArray(
+          indexJobRemovedFiles.jobId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .groupBy(indexJobRemovedFiles.jobId);
+    const removedByJob = new Map(removed.map((row) => [row.jobId, row.total]));
+    return {
+      items: rows.map((row) => ({
+        job: toIndexJobResponse(row),
+        filesRemoved: removedByJob.get(row.id) ?? 0,
+      })),
+    };
   }
 
   async latest(
