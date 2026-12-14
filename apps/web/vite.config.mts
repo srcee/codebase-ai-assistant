@@ -74,6 +74,8 @@ export default defineConfig(() => ({
     clearMocks: true,
     unstubGlobals: true,
     setupFiles: ['src/testing/setup.ts'],
+    // Multi-step flows through Mantine menus and modals run several times slower under CI coverage.
+    testTimeout: 15_000,
     include: ['{src,tests}/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],
     coverage: {

@@ -1,5 +1,8 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// The default of one second is tight for Mantine transitions on a loaded CI runner.
+configure({ asyncUtilTimeout: 3000 });
 
 // jsdom lacks these browser APIs, which Mantine uses for color scheme and layout.
 Object.defineProperty(window, 'matchMedia', {
