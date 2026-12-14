@@ -319,23 +319,19 @@ describeWithDatabase('uploaded sources', (baseUrl) => {
 
       const response = await upload(source.id, [
         { path: 'src/a.ts', content: ALPHA },
-        { path: '.gitignore', content: 'generated/\n*.tmp.ts\n' },
+        { path: '.gitignore', content: 'generated/\n*.tmp.ts\n.env\n' },
         { path: 'generated/out.ts', content: BETA },
         { path: 'src/scratch.tmp.ts', content: BETA },
         { path: 'node_modules/pkg/index.js', content: 'x' },
         { path: '.env', content: `TOKEN=${CANARY_SECRET}` },
         { path: 'src/big.ts', content: `// ${'x'.repeat(MAX_CODE_BYTES)}\n` },
-        { path: 'assets/data.xyz', content: 'x' },
+        { path: 'requests/get.bru', content: 'get {\n  url: /users\n}\n' },
       ]);
 
-      expect(response.skipped).toEqual(
-        expect.arrayContaining([
-          { logicalPath: 'node_modules/pkg/index.js', reason: 'excluded-path' },
-          { logicalPath: '.env', reason: 'secret-filename' },
-          { logicalPath: 'src/big.ts', reason: 'too-large' },
-          { logicalPath: 'assets/data.xyz', reason: 'unsupported-extension' },
-        ]),
-      );
+      expect(response.skipped).toEqual([
+        { logicalPath: 'node_modules/pkg/index.js', reason: 'excluded-path' },
+        { logicalPath: 'src/big.ts', reason: 'too-large' },
+      ]);
       const { job, issues } = await latest(source.id);
       expect(job.status).toBe('succeeded');
       expect(issues).toEqual(
@@ -350,14 +346,18 @@ describeWithDatabase('uploaded sources', (baseUrl) => {
             status: 'skipped',
             reason: 'gitignored',
           },
+          { relativePath: '.env', status: 'skipped', reason: 'gitignored' },
         ]),
       );
       const indexed = (await chunksOf(source.id)).map((chunk) => chunk.content);
-      expect(indexed.every((content) => content.includes('alpha'))).toBe(true);
+      expect(indexed).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('alpha'),
+          expect.stringContaining('/users'),
+        ]),
+      );
+      expect(indexed.some((content) => content.includes('beta'))).toBe(false);
       assertNotLeaked([response, issues, indexed], CANARY_SECRET);
-      expect(
-        (await filesOf(source.id)).some((file) => file.logicalPath === '.env'),
-      ).toBe(false);
     });
 
     it('replaces a file at the same path and leaves identical content alone', async () => {

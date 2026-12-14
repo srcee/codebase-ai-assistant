@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import type { SourceKind } from '@codebase-ai/contracts';
@@ -19,7 +19,7 @@ const GITIGNORE_MAX_BYTES = 64 * 1024;
 const byName = (a: Dirent, b: Dirent): number =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 
-/** Walks a source root for code and document ingestion with the same exclusion and secret-filename rules. */
+/** Walks a source root for code and document ingestion with the same exclusion rules. */
 @Injectable()
 export class DirectoryWalkerService {
   constructor(private readonly exclusions: ExclusionPolicyService) {}
@@ -28,12 +28,18 @@ export class DirectoryWalkerService {
    * Yields files in a stable order and a skipped entry for every excluded file, excluded directory, and link.
    * No link is ever followed; `rootUnreadable` is thrown when the root itself cannot be listed.
    */
-  walk(
+  async *walk(
     rootPath: string,
     kind: SourceKind,
     rootUnreadable: () => Error,
   ): AsyncGenerator<WalkEntry> {
-    return this.walkDirectory(rootPath, '', [], kind, rootUnreadable);
+    yield* this.walkDirectory(
+      rootPath,
+      '',
+      await gitInfoExclude(rootPath),
+      kind,
+      rootUnreadable,
+    );
   }
 
   private async *walkDirectory(
@@ -116,16 +122,36 @@ async function withGitignore(
     (entry) => entry.name === '.gitignore' && entry.isFile(),
   );
   if (!gitignore) return parentLayers;
-
-  const outcome = await readRegularFile(
+  return withIgnoreFile(
     join(directory, gitignore.name),
-    GITIGNORE_MAX_BYTES,
+    relativeDir,
+    parentLayers,
   );
+}
+
+/** git's per-repository ignore file, read only when `.git` and `.git/info` are real directories. */
+async function gitInfoExclude(
+  rootPath: string,
+): Promise<readonly GitignoreLayer[]> {
+  const info = join(rootPath, '.git', 'info');
+  for (const directory of [join(rootPath, '.git'), info]) {
+    const stats = await lstat(directory).catch(() => undefined);
+    if (!stats?.isDirectory()) return [];
+  }
+  return withIgnoreFile(join(info, 'exclude'), '', []);
+}
+
+async function withIgnoreFile(
+  path: string,
+  base: string,
+  parentLayers: readonly GitignoreLayer[],
+): Promise<readonly GitignoreLayer[]> {
+  const outcome = await readRegularFile(path, GITIGNORE_MAX_BYTES);
   const content =
     outcome.kind === 'read' ? decodeUtf8(outcome.bytes) : undefined;
   return content === undefined
     ? parentLayers
-    : [...parentLayers, createGitignoreLayer(relativeDir, content)];
+    : [...parentLayers, createGitignoreLayer(base, content)];
 }
 
 function absolute(rootPath: string, relativePath: string): string {

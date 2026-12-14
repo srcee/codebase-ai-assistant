@@ -24,20 +24,28 @@ describe('detectLanguage', () => {
     ['api.dockerfile', 'dockerfile'],
     ['Makefile', 'makefile'],
     ['build/GNUmakefile', 'makefile'],
+    ['config.yaml', 'yaml'],
+    ['.github/workflows/ci.YML', 'yaml'],
+    ['settings.toml', 'toml'],
+    ['nginx.conf', 'ini'],
+    ['.editorconfig', 'ini'],
+    ['sonar-project.properties', 'properties'],
+    ['pom.xml', 'xml'],
+    ['notes.txt', 'text'],
   ])('maps %s to %s', (path, language) => {
     expect(detectLanguage(path)).toBe(language);
   });
 
   it.each([
-    'notes.txt',
     'Makefile.bak',
     '.gitignore',
-    'a.unknown',
-    'config.yaml',
-    'settings.toml',
+    '.prettierrc',
+    'CODEOWNERS',
+    '.husky/pre-commit',
+    'requests/get-user.bru',
     'app.env',
-  ])('returns undefined for %s', (path) => {
-    expect(detectLanguage(path)).toBeUndefined();
+  ])('falls back to text for %s', (path) => {
+    expect(detectLanguage(path)).toBe('text');
   });
 
   it('lower-cases the extension', () => {

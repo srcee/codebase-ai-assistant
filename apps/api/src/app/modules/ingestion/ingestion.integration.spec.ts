@@ -120,13 +120,8 @@ describe('ingestion', () => {
     );
     expect(Object.fromEntries(reasons)).toMatchObject({
       '.git': 'excluded-path',
-      'scripts/deploy.sh': 'secret-content',
-      'config/settings.yaml': 'unsupported-extension',
-      '.env': 'secret-filename',
-      '.env.example': 'secret-filename',
-      'config/credentials.json': 'secret-filename',
-      'keys/server.pem': 'secret-filename',
-      'keys/id_rsa': 'secret-filename',
+      '.env': 'gitignored',
+      keys: 'gitignored',
       'package-lock.json': 'excluded-path',
       dist: 'excluded-path',
       build: 'excluded-path',
@@ -134,18 +129,40 @@ describe('ingestion', () => {
       node_modules: 'excluded-path',
       'public/app.min.js': 'excluded-path',
       'assets/logo.png': 'excluded-path',
+      'assets/icon.svg': 'excluded-path',
+      '.DS_Store': 'excluded-path',
       generated: 'gitignored',
       'packages/a/local.ts': 'gitignored',
       scratch: 'custom-exclusion',
-      'notes.txt': 'unsupported-extension',
       'src/too-large.ts': 'too-large',
       'src/long-line.js': 'line-too-long',
       'src/invalid-encoding.ts': 'invalid-encoding',
-      'src/config.ts': 'secret-content',
       'data/blob.json': 'binary',
       'linked-outside': 'symlink',
       'linked-inside': 'symlink',
     });
+  });
+
+  it('indexes every committed text file, including config and secret-looking files', async () => {
+    const entries = await collect(discovery, canonicalPath);
+    const included = entries.flatMap((entry) =>
+      entry.status === 'included'
+        ? [[entry.relativePath, entry.language] as const]
+        : [],
+    );
+    expect(included).toEqual(
+      expect.arrayContaining([
+        ['.gitignore', 'text'],
+        ['.env.example', 'text'],
+        ['.prettierrc', 'text'],
+        ['config/settings.yaml', 'yaml'],
+        ['config/credentials.json', 'json'],
+        ['notes.txt', 'text'],
+        ['requests/get-user.bru', 'text'],
+        ['scripts/deploy.sh', 'shell'],
+        ['src/config.ts', 'typescript'],
+      ]),
+    );
   });
 
   it('includes the expected files with language, size and hash of the raw bytes', async () => {
@@ -370,6 +387,21 @@ describe('ingestion', () => {
           .filter((entry) => entry.status === 'included')
           .map((entry) => entry.relativePath),
       ).toEqual(['a.ts', 'sub/b.ts']);
+    });
+
+    it('does not read .git/info/exclude through a link', async () => {
+      const repo = makeGitRepository(box.root, 'linked-git-info');
+      const outsideInfo = join(box.outside, 'git-info');
+      writeFiles(outsideInfo, { exclude: 'a.ts\n' });
+      linkDirectory(outsideInfo, join(repo, '.git', 'info'));
+      writeFiles(repo, { 'a.ts': 'export const a = 1;\n' });
+      const resolved = await new PathPolicyService(configFor()).resolve(repo);
+      const entries = await collect(discovery, resolved.canonicalPath);
+      expect(
+        entries
+          .filter((entry) => entry.status === 'included')
+          .map((entry) => entry.relativePath),
+      ).toEqual(['a.ts']);
     });
 
     it('skips an empty repository without error', async () => {

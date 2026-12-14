@@ -79,7 +79,7 @@ export class FileDiscoveryService {
   ): Promise<DiscoveryEntry> {
     const { relativePath } = file;
     const language = detectLanguage(relativePath);
-    if (!language || !this.enabledLanguages.has(language)) {
+    if (!this.enabledLanguages.has(language)) {
       return skipped(relativePath, 'file', 'unsupported-extension');
     }
 

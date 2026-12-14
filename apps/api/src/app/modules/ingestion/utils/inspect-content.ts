@@ -1,5 +1,4 @@
 import type { SkipReason } from '../types/skip-reason';
-import { containsSecret } from './contains-secret';
 import { decodeUtf8 } from './decode-utf8';
 import { isBinary } from './is-binary';
 
@@ -21,6 +20,5 @@ export function inspectContent(
   if (text.split('\n').some((line) => line.length > maxLineChars)) {
     return { kind: 'skip', reason: 'line-too-long' };
   }
-  if (containsSecret(text)) return { kind: 'skip', reason: 'secret-content' };
   return { kind: 'text', text };
 }

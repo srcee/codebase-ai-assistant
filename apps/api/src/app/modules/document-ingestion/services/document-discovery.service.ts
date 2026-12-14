@@ -11,7 +11,7 @@ import { CollectionRootChangedError } from '../errors/collection-root-changed.er
 import type { DocumentEntry } from '../types/document-entry';
 import { documentFormatFor } from '../utils/document-format-for';
 
-/** Finds the documents of a folder collection with the exclusion and secret-filename rules of code ingestion. */
+/** Finds the documents of a folder collection with the exclusion rules of code ingestion plus secret filenames. */
 @Injectable()
 export class DocumentDiscoveryService {
   private readonly logger = new Logger(DocumentDiscoveryService.name);

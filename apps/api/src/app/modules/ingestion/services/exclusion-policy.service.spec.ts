@@ -14,7 +14,7 @@ describe('ExclusionPolicyService', () => {
   });
 
   it.each(['code_repository', 'document_collection'] as const)(
-    'applies the other built-in exclusions, secret names, and custom patterns to %s',
+    'applies the other built-in exclusions and custom patterns to %s',
     (kind) => {
       const custom = new ExclusionPolicyService(
         testConfig({ INGEST_EXCLUDE_PATTERNS: 'drafts' }),
@@ -23,17 +23,34 @@ describe('ExclusionPolicyService', () => {
       expect(policy.reasonToExclude('logo.png', false, [], kind)).toBe(
         'excluded-path',
       );
-      expect(policy.reasonToExclude('node_modules', true, [], kind)).toBe(
+      expect(policy.reasonToExclude('icons/logo.svg', false, [], kind)).toBe(
         'excluded-path',
       );
-      expect(policy.reasonToExclude('.env', false, [], kind)).toBe(
-        'secret-filename',
+      expect(policy.reasonToExclude('.DS_Store', false, [], kind)).toBe(
+        'excluded-path',
+      );
+      expect(policy.reasonToExclude('node_modules', true, [], kind)).toBe(
+        'excluded-path',
       );
       expect(custom.reasonToExclude('drafts', true, [], kind)).toBe(
         'custom-exclusion',
       );
     },
   );
+
+  it('indexes committed secret-named files in code repositories', () => {
+    for (const path of ['.env.example', '.npmrc', 'keys/id_rsa']) {
+      expect(
+        policy.reasonToExclude(path, false, [], 'code_repository'),
+      ).toBeUndefined();
+    }
+  });
+
+  it('skips secret-named files in document collections', () => {
+    expect(
+      policy.reasonToExclude('.env', false, [], 'document_collection'),
+    ).toBe('secret-filename');
+  });
 
   it('still reports a secret-named PDF as a secret filename', () => {
     expect(
