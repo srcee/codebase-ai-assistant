@@ -62,6 +62,61 @@ describe('GitHubRestAdapter', () => {
       },
     ]);
     expect(String(fetch.mock.calls[0][0])).toContain('page=1');
+    expect(String(fetch.mock.calls[0][0])).toContain('labels=factory');
     expect(String(fetch.mock.calls[1][0])).toContain('page=2');
   });
+
+  describe.each([401, 403, 404])(
+    'repository check with GitHub %i',
+    (status) => {
+      it('reports the repository as not readable', async () => {
+        const { adapter, host } = setup();
+        jest
+          .spyOn(global, 'fetch')
+          .mockResolvedValue(new Response('{}', { status }));
+
+        await expect(
+          adapter.repositoryReadable(host, 'owner', 'repo'),
+        ).resolves.toBe(false);
+      });
+    },
+  );
+
+  it('propagates GitHub server errors from the repository check', async () => {
+    const { adapter, host } = setup();
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('{}', { status: 500 }));
+
+    await expect(
+      adapter.repositoryReadable(host, 'owner', 'repo'),
+    ).rejects.toMatchObject({ reason: 'http', status: 500 });
+  });
+
+  it('rejects an issues response with an unexpected shape', async () => {
+    const { adapter, host } = setup();
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(
+        new Response(JSON.stringify([{ title: 1 }]), { status: 200 }),
+      );
+
+    await expect(
+      adapter.listOpenIssues(host, 'owner', 'repo', 'factory'),
+    ).rejects.toMatchObject({ reason: 'invalid-response' });
+  });
 });
+
+function setup() {
+  const config = loadFactoryConfig({
+    GITHUB_COM_TOKEN: faker.string.alphanumeric(40),
+  });
+  const host = config.githubHosts.find(
+    (candidate) => candidate.id === 'github-com',
+  );
+  if (!host) throw new Error('Configured GitHub host missing');
+  return {
+    host,
+    adapter: new GitHubRestAdapter(new FactoryEgressHttpClient(config)),
+  };
+}

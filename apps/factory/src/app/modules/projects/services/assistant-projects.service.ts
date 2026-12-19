@@ -23,11 +23,10 @@ export class AssistantProjectsService {
     }
     let response: RetrieveScopesResponse;
     try {
-      response = await this.egress.getJson<RetrieveScopesResponse>(
-        this.config.assistantApiUrl,
-        '/retrieve/scopes',
-        { assistantApi: true },
-      );
+      response =
+        await this.egress.getAssistantJson<RetrieveScopesResponse>(
+          '/retrieve/scopes',
+        );
     } catch (error) {
       this.logger.warn(
         `Assistant public scopes unavailable: ${error instanceof FactoryEgressError ? error.reason : 'invalid-response'}`,

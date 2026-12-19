@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import type { FactoryGitHubHost } from '../../../config/factory-config';
 import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
 import { FactoryEgressHttpClient } from '../../egress/services/factory-egress-http-client.service';
-import type { GitHubIssueWire } from '../types/factory-project';
+import {
+  type GitHubIssueWire,
+  gitHubIssuesWireSchema,
+} from '../types/github-issue-wire';
 import { GitHubClient } from '../types/github-client';
 
 const MAX_ISSUE_PAGES = 20;
@@ -17,14 +20,16 @@ export class GitHubRestAdapter implements GitHubClient {
     repo: string,
   ): Promise<boolean> {
     try {
-      await this.egress.getJson(
-        host.apiUrl,
+      await this.egress.getGitHubJson(
+        host,
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-        { token: host.token },
       );
       return true;
     } catch (error) {
-      if (error instanceof FactoryEgressError && error.status === 404) {
+      if (
+        error instanceof FactoryEgressError &&
+        [401, 403, 404].includes(error.status ?? 0)
+      ) {
         return false;
       }
       throw error;
@@ -41,17 +46,17 @@ export class GitHubRestAdapter implements GitHubClient {
     for (let page = 1; page <= MAX_ISSUE_PAGES; page += 1) {
       const query = new URLSearchParams({
         state: 'open',
+        labels: label,
         per_page: '100',
         page: String(page),
       });
-      const response = await this.egress.getJson<GitHubIssueWire[]>(
-        host.apiUrl,
+      const body = await this.egress.getGitHubJson<unknown>(
+        host,
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?${query}`,
-        { token: host.token },
       );
-      if (!Array.isArray(response)) {
-        throw new Error('Invalid GitHub issues response');
-      }
+      const parsed = gitHubIssuesWireSchema.safeParse(body);
+      if (!parsed.success) throw new FactoryEgressError('invalid-response');
+      const response = parsed.data;
       results.push(...response);
       if (response.length < 100) break;
       if (page === MAX_ISSUE_PAGES) {

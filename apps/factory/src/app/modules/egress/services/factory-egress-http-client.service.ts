@@ -13,17 +13,32 @@ export class FactoryEgressHttpClient {
 
   constructor(@Inject(FACTORY_CONFIG) private readonly config: FactoryConfig) {}
 
-  async getJson<T>(
+  // The token always comes from the host it is sent to, never from the caller.
+  async getGitHubJson<T>(host: FactoryGitHubHost, path: string): Promise<T> {
+    const configured = this.config.githubHosts.find(
+      (candidate) => candidate.id === host.id,
+    );
+    if (!configured?.available || !configured.token) {
+      throw new FactoryEgressError('blocked');
+    }
+    return this.getJson<T>(configured.apiUrl, path, configured.token);
+  }
+
+  async getAssistantJson<T>(path: string): Promise<T> {
+    return this.getJson<T>(
+      this.config.assistantApiUrl,
+      path,
+      this.readAssistantToken(),
+    );
+  }
+
+  private async getJson<T>(
     origin: string,
     path: string,
-    options: { token?: string; assistantApi?: boolean } = {},
+    token: string | undefined,
   ): Promise<T> {
     const url = this.resolve(origin, path);
     const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
-    let token = options.token;
-    if (options.assistantApi) {
-      token = this.readAssistantToken();
-    }
     const started = Date.now();
     try {
       const response = await fetch(url, {
@@ -78,13 +93,6 @@ export class FactoryEgressHttpClient {
       throw new FactoryEgressError('blocked');
     }
     return url;
-  }
-
-  githubHost(host: FactoryGitHubHost): FactoryGitHubHost {
-    if (!host.available || !host.token) {
-      throw new FactoryEgressError('http', 503);
-    }
-    return host;
   }
 
   private readAssistantToken(): string {

@@ -9,15 +9,10 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { IsUUID } from 'class-validator';
 import { LinkFactoryProjectDto } from '../dto/link-factory-project.dto';
+import { ProjectIdParam } from '../dto/project-id-param.dto';
 import { FactoryProjectAvailabilityGuard } from '../guards/factory-project-availability.guard';
 import { FactoryProjectsService } from '../services/factory-projects.service';
-
-class ProjectIdParam {
-  @IsUUID()
-  projectId!: string;
-}
 
 @Controller('factory')
 @UseGuards(FactoryProjectAvailabilityGuard)

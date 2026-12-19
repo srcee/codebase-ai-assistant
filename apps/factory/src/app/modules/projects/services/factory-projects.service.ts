@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
 import {
@@ -13,7 +15,6 @@ import {
 import { factoryProjects } from '../../../database/schema/factory-projects/table';
 import { FactoryDatabaseService } from '../../database/database.service';
 import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
-import { FactoryEgressHttpClient } from '../../egress/services/factory-egress-http-client.service';
 import { GitHubClient } from '../types/github-client';
 import { FactoryProjectNotPublicError } from '../errors/factory-project-not-public.error';
 import { FactoryUnavailableError } from '../errors/factory-unavailable.error';
@@ -28,7 +29,6 @@ export class FactoryProjectsService {
     @Inject(FACTORY_CONFIG) private readonly config: FactoryConfig,
     private readonly database: FactoryDatabaseService,
     private readonly assistantProjects: AssistantProjectsService,
-    private readonly egress: FactoryEgressHttpClient,
     private readonly github: GitHubClient,
   ) {}
 
@@ -99,7 +99,9 @@ export class FactoryProjectsService {
       throw new ServiceUnavailableException('Repository check unavailable');
     }
     if (!readable) {
-      throw new ServiceUnavailableException('Repository is not readable');
+      throw new UnprocessableEntityException(
+        'Repository is not readable with the configured token',
+      );
     }
     const db = this.database.requireDatabase();
     await db
@@ -140,7 +142,7 @@ export class FactoryProjectsService {
   }
 
   async unlink(projectId: string): Promise<void> {
-    await this.publicProject(projectId);
+    // No privacy check: a link whose project turned private must stay removable.
     const db = this.database.requireDatabase();
     await db
       .delete(factoryProjects)
@@ -153,7 +155,10 @@ export class FactoryProjectsService {
     if (!link || !link.enabled) {
       throw new ServiceUnavailableException('Factory project is not linked');
     }
-    const host = this.host(link.hostId);
+    const host = this.config.githubHosts.find(
+      (candidate) => candidate.id === link.hostId,
+    );
+    if (!host) throw new ServiceUnavailableException('GitHub host unavailable');
     this.assertHost(host);
     try {
       return await this.github.listOpenIssues(
@@ -190,7 +195,7 @@ export class FactoryProjectsService {
     const host = this.config.githubHosts.find(
       (candidate) => candidate.id === hostId,
     );
-    if (!host) throw new ServiceUnavailableException('GitHub host unavailable');
+    if (!host) throw new BadRequestException('Unknown GitHub host');
     return host;
   }
 
@@ -198,6 +203,5 @@ export class FactoryProjectsService {
     if (!host.available || !host.token) {
       throw new ServiceUnavailableException('GitHub host unavailable');
     }
-    this.egress.githubHost(host);
   }
 }
