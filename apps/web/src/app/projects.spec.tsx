@@ -180,6 +180,7 @@ describe('Projects view', () => {
       expect(
         within(detail).getByRole('tab', { name: 'Settings' }),
       ).toBeTruthy();
+      expect(within(detail).queryByRole('tab', { name: 'Eddie' })).toBeNull();
 
       fireEvent.click(
         within(detail).getByRole('button', { name: 'Back to projects' }),
@@ -188,6 +189,22 @@ describe('Projects view', () => {
         await screen.findByRole('list', { name: 'Projects' }),
       ).toBeTruthy();
       expect(screen.queryByRole('region', { name: project.name })).toBeNull();
+    });
+
+    it('shows the Eddie tab only for a public project', async () => {
+      const publicProject = projectResponseFactory.build({
+        privacyMode: 'shareable',
+      });
+      await openProjects({
+        'GET /projects': () => json(200, [publicProject]),
+      });
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: `Open ${publicProject.name}`,
+        }),
+      );
+
+      expect(await screen.findByRole('tab', { name: 'Eddie' })).toBeTruthy();
     });
 
     it('keeps the open project when switching to chat and back', async () => {

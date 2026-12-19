@@ -1,0 +1,107 @@
+{
+  "id": "10f7fda8-583b-426b-8a93-a40c7e0ab955",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.factory_projects": {
+      "name": "factory_projects",
+      "schema": "",
+      "columns": {
+        "assistant_project_id": {
+          "name": "assistant_project_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "host_id": {
+          "name": "host_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repo": {
+          "name": "repo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_branch": {
+          "name": "base_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'factory'"
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_projects_owner_check": {
+          "name": "factory_projects_owner_check",
+          "value": "length(trim(\"factory_projects\".\"owner\")) > 0"
+        },
+        "factory_projects_repo_check": {
+          "name": "factory_projects_repo_check",
+          "value": "length(trim(\"factory_projects\".\"repo\")) > 0"
+        },
+        "factory_projects_branch_check": {
+          "name": "factory_projects_branch_check",
+          "value": "length(trim(\"factory_projects\".\"base_branch\")) > 0"
+        },
+        "factory_projects_label_check": {
+          "name": "factory_projects_label_check",
+          "value": "length(trim(\"factory_projects\".\"label\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
