@@ -1,13 +1,14 @@
 // One-command start for people trying the project: checks Docker and Ollama, creates .env, starts the stack.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = join(root, '.env');
+const apiEnvFile = join(root, '.api.env');
 const compose = ['compose', '--file', 'docker-compose.app.yml'];
 const defaults = {
   EMBEDDING_MODEL: 'bge-m3',
@@ -39,27 +40,81 @@ function parseEnv(text) {
   return values;
 }
 
+function writeApiEnvFile(content) {
+  const factoryOnly = new Set([
+    'FACTORY_DB_PASSWORD',
+    'FACTORY_DATABASE_URL',
+    'FACTORY_GITHUB_HOSTS',
+    'FACTORY_HOST',
+    'FACTORY_PORT',
+    'FACTORY_TOKEN_FILE',
+    'FACTORY_HTTP_TIMEOUT_MS',
+    'ASSISTANT_API_TOKEN_FILE',
+    'ASSISTANT_API_URL',
+    'GITHUB_COM_TOKEN',
+    'GITHUB_TOOLS_SAP_TOKEN',
+  ]);
+  const filtered = content
+    .split(/\r?\n/)
+    .filter((line) => {
+      const key = /^\s*([A-Z0-9_]+)\s*=/.exec(line)?.[1];
+      return !key || !factoryOnly.has(key);
+    })
+    .join('\n')
+    .trimEnd();
+  writeFileSync(apiEnvFile, `${filtered}\n`, { mode: 0o600 });
+  if (process.platform !== 'win32') chmodSync(apiEnvFile, 0o600);
+}
+
 function ensureEnvFile() {
-  if (existsSync(envFile)) return;
+  const isNew = !existsSync(envFile);
+  const example = isNew
+    ? readFileSync(join(root, '.env.example'), 'utf8')
+    : readFileSync(envFile, 'utf8');
   const user = 'codebase_ai';
   const password = randomBytes(24).toString('hex');
-  const example = readFileSync(join(root, '.env.example'), 'utf8');
   const values = parseEnv(example);
+  let content = example;
   const url = (port, database) =>
-    `postgres://${user}:${password}@127.0.0.1:${port}/${database}`;
-  const content = example
-    .replace(/^POSTGRES_USER=.*$/m, `POSTGRES_USER=${user}`)
-    .replace(/^POSTGRES_PASSWORD=.*$/m, `POSTGRES_PASSWORD=${password}`)
-    .replace(
-      /^DATABASE_URL=.*$/m,
-      `DATABASE_URL=${url(values.POSTGRES_PORT, values.POSTGRES_DB)}`,
-    )
-    .replace(
-      /^TEST_DATABASE_URL=.*$/m,
-      `TEST_DATABASE_URL=${url(values.POSTGRES_TEST_PORT, values.POSTGRES_TEST_DB)}`,
+    `postgres://codebase_ai:${password}@127.0.0.1:${port}/${database}`;
+  if (isNew) {
+    content = content
+      .replace(/^POSTGRES_USER=.*$/m, `POSTGRES_USER=${user}`)
+      .replace(/^POSTGRES_PASSWORD=.*$/m, `POSTGRES_PASSWORD=${password}`)
+      .replace(
+        /^DATABASE_URL=.*$/m,
+        `DATABASE_URL=${url(values.POSTGRES_PORT, values.POSTGRES_DB)}`,
+      )
+      .replace(
+        /^TEST_DATABASE_URL=.*$/m,
+        `TEST_DATABASE_URL=${url(values.POSTGRES_TEST_PORT, values.POSTGRES_TEST_DB)}`,
+      );
+  }
+  const current = parseEnv(content);
+  const additions = [];
+  if (!current.FACTORY_DB_PASSWORD) {
+    additions.push(`FACTORY_DB_PASSWORD=${randomBytes(24).toString('hex')}`);
+  }
+  if (!current.FACTORY_DATABASE_URL) {
+    const factoryPassword =
+      additions[0]?.slice('FACTORY_DB_PASSWORD='.length) ??
+      current.FACTORY_DB_PASSWORD;
+    additions.push(
+      `FACTORY_DATABASE_URL=postgres://factory:${factoryPassword}@127.0.0.1:${current.POSTGRES_PORT || values.POSTGRES_PORT}/factory`,
     );
-  writeFileSync(envFile, content, { mode: 0o600 });
-  console.log('Created .env with a random database password.');
+  }
+  if (!current.GITHUB_COM_TOKEN) additions.push('GITHUB_COM_TOKEN=change-me');
+  if (!current.GITHUB_TOOLS_SAP_TOKEN) {
+    additions.push('GITHUB_TOOLS_SAP_TOKEN=change-me');
+  }
+  if (additions.length > 0) {
+    content = `${content.trimEnd()}\n${additions.join('\n')}\n`;
+  }
+  if (isNew || additions.length > 0) {
+    writeFileSync(envFile, content, { mode: 0o600 });
+  }
+  writeApiEnvFile(content);
+  if (isNew) console.log('Created .env with random database passwords.');
 }
 
 function checkDocker() {
@@ -132,10 +187,28 @@ by pasting its path, for example ${join(sourcesDir, 'projects', 'my-repo')}
 Stop it with npm stop. Follow the logs with npm run logs.`);
 }
 
+// Keeps an older .env and the generated .api.env in step with the compose file.
+function syncEnvFiles() {
+  if (existsSync(envFile)) ensureEnvFile();
+}
+
 const commands = {
   up,
-  down: () => run('docker', [...compose, 'down']),
-  logs: () => run('docker', [...compose, 'logs', '--follow', 'api', 'web']),
+  down: () => {
+    syncEnvFiles();
+    return run('docker', [...compose, 'down']);
+  },
+  logs: () => {
+    syncEnvFiles();
+    return run('docker', [
+      ...compose,
+      'logs',
+      '--follow',
+      'api',
+      'factory',
+      'web',
+    ]);
+  },
 };
 
 const command = commands[process.argv[2]];

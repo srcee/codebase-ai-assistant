@@ -1,7 +1,7 @@
 # `npm start` stack. A separate Compose project with its own database, so it never shares
 # state with `npm run db:up`: stored source paths differ between the container and the host.
-# web, api, and ollama-relay share one network namespace, so the API binds and reaches
-# inference on 127.0.0.1 as the privacy policy requires (decision 0016).
+# web, api, factory, and the relay share one network namespace; both application APIs
+# bind to loopback and the API reaches inference on 127.0.0.1 (decision 0016).
 name: codebase-ai-assistant-app
 
 services:
@@ -12,8 +12,10 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      FACTORY_DB_PASSWORD: ${FACTORY_DB_PASSWORD:?set FACTORY_DB_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/010-factory-db.sql:/docker-entrypoint-initdb.d/010-factory-db.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 5s
@@ -33,6 +35,7 @@ services:
       - 'host.docker.internal:host-gateway'
     volumes:
       - api-token:/run/api-token:ro
+      - factory-token:/run/factory-token:ro
     healthcheck:
       test:
         [
@@ -78,7 +81,7 @@ services:
     image: codebase-ai-assistant/api:local
     restart: unless-stopped
     network_mode: service:web
-    env_file: .env
+    env_file: .api.env
     environment:
       API_HOST: 127.0.0.1
       API_PORT: '3000'
@@ -110,7 +113,80 @@ services:
       timeout: 3s
       retries: 30
 
+  factory-migrate:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: factory-migrate
+    image: codebase-ai-assistant/factory-migrate:local
+    environment:
+      FACTORY_DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD}@db:5432/factory
+    depends_on:
+      factory-provision:
+        condition: service_completed_successfully
+
+  factory-provision:
+    image: pgvector/pgvector:pg17
+    environment:
+      PGHOST: db
+      PGPORT: '5432'
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      FACTORY_DB_PASSWORD: ${FACTORY_DB_PASSWORD}
+    volumes:
+      - ./docker/postgres/010-factory-db.sql:/factory-db.sql:ro
+    entrypoint: ['psql']
+    command:
+      [
+        '--set=ON_ERROR_STOP=1',
+        '--set=require_factory=1',
+        '--file=/factory-db.sql',
+      ]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  factory:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: factory
+    image: codebase-ai-assistant/factory:local
+    restart: unless-stopped
+    network_mode: service:web
+    environment:
+      FACTORY_HOST: 127.0.0.1
+      FACTORY_PORT: '3100'
+      FACTORY_TOKEN_FILE: /run/factory-token/factory-token.secret
+      ASSISTANT_API_TOKEN_FILE: /run/api-token/api-token.secret
+      ASSISTANT_API_URL: http://127.0.0.1:3000
+      EXTERNAL_DISCLOSURE_ENABLED: ${EXTERNAL_DISCLOSURE_ENABLED:-false}
+      FACTORY_GITHUB_HOSTS: ${FACTORY_GITHUB_HOSTS:-}
+      FACTORY_HTTP_TIMEOUT_MS: ${FACTORY_HTTP_TIMEOUT_MS:-15000}
+      GITHUB_COM_TOKEN: ${GITHUB_COM_TOKEN:-}
+      GITHUB_TOOLS_SAP_TOKEN: ${GITHUB_TOOLS_SAP_TOKEN:-}
+      FACTORY_DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD}@db:5432/factory
+    volumes:
+      - api-token:/run/api-token:ro
+      - factory-token:/run/factory-token
+    depends_on:
+      factory-migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get({ host: '127.0.0.1', port: 3100, path: '/health/live', headers: { host: 'localhost' } }, (response) => process.exit(response.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 30
+
 volumes:
   pgdata:
   app-data:
   api-token:
+  factory-token:

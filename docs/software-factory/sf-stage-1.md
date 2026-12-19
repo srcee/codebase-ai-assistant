@@ -2,7 +2,7 @@
 
 **Goal:** Stand up the software factory as its own app next to the assistant. Link it to public projects, connect each one to a repository on github.com or github.tools.sap, and show the queue of factory issues in the web UI. No agents, no code execution, and no writes to GitHub yet.
 
-**Status:** Planned.
+**Status:** Implemented. The requested `.env.example` edit remains blocked by the organization content-exclusion policy; `npm start` generates local `change-me` token placeholders.
 
 **Prerequisites:** Stage 21 (projects as the privacy boundary, retrieval routes, MCP server), decisions 0007, 0016, 0018, and 0019.
 

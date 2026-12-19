@@ -10,13 +10,21 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 ENV NX_DAEMON=false NX_NO_CLOUD=true NODE_ENV=production
 COPY . .
-RUN npx nx run-many -t build -p api web --skip-nx-cache
+RUN npx nx run-many -t build -p api web factory --skip-nx-cache
 
 FROM deps AS migrate
 COPY drizzle.config.ts ./
 COPY libs/server/database/migrations ./libs/server/database/migrations
 USER node
 CMD ["npx", "drizzle-kit", "migrate"]
+
+FROM deps AS factory-migrate
+WORKDIR /workspace
+COPY apps/factory/drizzle.config.ts ./apps/factory/drizzle.config.ts
+COPY apps/factory/migrations ./apps/factory/migrations
+COPY apps/factory/src/app/database/schema ./apps/factory/src/app/database/schema
+USER node
+CMD ["npx", "drizzle-kit", "migrate", "--config=apps/factory/drizzle.config.ts"]
 
 FROM ${NODE_IMAGE} AS api
 WORKDIR /app
@@ -30,12 +38,22 @@ RUN mkdir -p /run/api-token /data && chown node:node /run/api-token /data && chm
 USER node
 CMD ["node", "main.js"]
 
+FROM ${NODE_IMAGE} AS factory
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /workspace/dist/apps/factory/package.json /workspace/dist/apps/factory/package-lock.json ./
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY --from=build /workspace/dist/apps/factory ./
+RUN mkdir -p /run/factory-token && chown node:node /run/factory-token && chmod 700 /run/factory-token
+USER node
+CMD ["node", "main.js"]
+
 FROM ${NGINX_IMAGE} AS web
 COPY docker/web/nginx.conf.template /etc/caa/nginx.conf.template
 COPY docker/web/entrypoint.sh /usr/local/bin/caa-web-entrypoint
 COPY --from=build /workspace/dist/apps/web /usr/share/nginx/html
 # Same uid as the api user, so nginx can read the 0600 token file.
 RUN chmod 755 /usr/local/bin/caa-web-entrypoint \
-  && mkdir -p /run/api-token && chown 1000:1000 /run/api-token && chmod 700 /run/api-token
+  && mkdir -p /run/api-token /run/factory-token && chown 1000:1000 /run/api-token /run/factory-token && chmod 700 /run/api-token /run/factory-token
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/caa-web-entrypoint"]

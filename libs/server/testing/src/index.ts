@@ -1,4 +1,5 @@
 export * from './lib/factories/embedding-vectors';
+export * from './lib/factories/github-issue.factory';
 export * from './lib/fake-loopback-server';
 export * from './lib/fixture-documents';
 export * from './lib/fixture-docx';

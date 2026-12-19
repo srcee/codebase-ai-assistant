@@ -8,6 +8,7 @@
     "stop": "node scripts/app.mjs down",
     "logs": "node scripts/app.mjs logs",
     "start:api": "nx serve api",
+    "start:factory": "nx serve factory",
     "start:web": "nx serve web",
     "lint": "nx run-many -t lint",
     "test": "nx run-many -t test",
@@ -21,6 +22,9 @@
     "db:down": "docker compose stop postgres",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "factory:db:generate": "drizzle-kit generate --config=apps/factory/drizzle.config.ts",
+    "factory:db:migrate": "drizzle-kit migrate --config=apps/factory/drizzle.config.ts",
+    "factory:db:provision": "docker compose --profile factory run --rm factory-provision",
     "db:reset": "docker compose --profile test down -v --remove-orphans && npm run db:up && npm run db:migrate",
     "db:test:up": "docker compose --profile test up -d --wait postgres-test",
     "db:test:down": "docker compose --profile test rm -sfv postgres-test"

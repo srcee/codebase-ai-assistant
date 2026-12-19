@@ -39,6 +39,39 @@ export default [
     },
   },
   {
+    files: ['apps/factory/src/**/*.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          name: 'fetch',
+          message:
+            'Factory outbound HTTP must go through FactoryEgressHttpClient.',
+        },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:http', 'node:https', 'undici', 'axios'],
+              message:
+                'Factory outbound HTTP must go through FactoryEgressHttpClient.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: [
+      'apps/factory/src/app/modules/egress/services/factory-egress-http-client.service.ts',
+    ],
+    rules: {
+      'no-restricted-globals': 'off',
+    },
+  },
+  {
     files: ['**/*.ts', '**/*.tsx'],
     ignores: [
       '**/*.spec.ts',

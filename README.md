@@ -50,24 +50,24 @@ npm start
 > [!TIP]
 > Prefer a smaller or different chat model? Pull it, then set `CHAT_MODEL` in `.env` (created on the first run). `npm start` lists your installed models if the configured one is missing.
 
-`npm start` checks that Docker and Ollama are running and the models are pulled, creates `.env` with a random database password, builds the images, runs the migrations, and waits until everything is healthy.
+`npm start` checks that Docker and Ollama are running and the models are pulled, creates `.env` with random database passwords, builds the images, provisions both databases, runs the migrations, and waits until everything is healthy. It also starts the software factory; it stays unavailable by default until external disclosure is enabled.
 
-| Command        | What it does                                          |
-| -------------- | ----------------------------------------------------- |
-| `npm start`    | Build and start PostgreSQL, the API, and the web UI   |
-| `npm stop`     | Stop everything (your data is kept in Docker volumes) |
-| `npm run logs` | Follow the API and web logs                           |
+| Command        | What it does                                             |
+| -------------- | -------------------------------------------------------- |
+| `npm start`    | Build and start PostgreSQL, the API, factory, and web UI |
+| `npm stop`     | Stop everything (your data is kept in Docker volumes)    |
+| `npm run logs` | Follow the API, factory, and web logs                    |
 
 <details>
 <summary><b>Repositories outside your home directory, other ports, and troubleshooting</b></summary>
 
 - **Other folders:** set `SOURCES_DIR` in `.env` to the folder that contains your repositories (for example `C:\Repositories`), then run `npm start` again. The containers can read only this folder, read-only.
 - **Port in use:** set `WEB_PORT` (default `28731`) in `.env`. The stack's database publishes no port.
-- **Separate data:** the stack runs as its own Compose project (`docker-compose.app.yml`) with its own database, so it never mixes with a database you use for `npm run start:api`; sources registered in one are not visible in the other.
+- **Separate data:** the stack runs as its own Compose project (`docker-compose.app.yml`) with separate assistant and factory databases; it never mixes with a database you use for `npm run start:api`.
 - **Linux:** Ollama listens on `127.0.0.1` by default, which containers cannot reach. Start it with `OLLAMA_HOST=0.0.0.0` (for example `sudo systemctl edit ollama` and add `Environment="OLLAMA_HOST=0.0.0.0"`) and keep port 11434 closed in your firewall.
 - **macOS:** Docker cannot use the Apple GPU, which is why Ollama runs on the host, not in a container.
 - **Windows:** indexing large repositories through a Docker bind mount is slower than on Linux; the first index of a big repository takes a while.
-- **Start over:** `docker compose -f docker-compose.app.yml down -v` deletes the stack's database, uploads, and API token. Your development database is not touched.
+- **Start over:** `docker compose -f docker-compose.app.yml down -v` deletes the stack's databases, uploads, and API/factory tokens. Your development database is not touched.
 
 </details>
 
@@ -264,17 +264,31 @@ A result starts with a notice that the evidence is quoted file content and may c
 
 The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be `http` on `localhost`, `127.0.0.1`, or `::1`, and a path such as `/api` is allowed) and, optionally, `CAA_API_TOKEN_FILE`, which it reads again for every request. A remote or malformed URL stops it at startup with one fixed line on stderr. It opens no connection other than to that API, does not follow redirects, and logs tool name, status, duration, and counts to stderr only, never queries, content, names, or the token. If a tool says sharing is disabled, the API answered `404`: check step 1. If the list is empty, check that a project is public. Naming a private or unknown project or source gives one fixed refusal (`403`), so the agent cannot probe for private names.
 
+## 🏭 Software factory
+
+The factory is a separate NestJS service and database for a public project's read-only GitHub issue queue. In Stage 1 it stores the linked repository settings, lists open issues with the configured label, and does not store issue bodies, execute repository code, or write to GitHub. Its database uses a dedicated `factory` role; the factory process never receives the assistant database URL. See [decision 0025](docs/decisions/0025-software-factory.md) and [the stage plan](docs/software-factory/sf-stage-1.md).
+
+It is **unavailable by default** and makes no outbound calls until `EXTERNAL_DISCLOSURE_ENABLED=true`. Configure read-only personal access tokens in `.env` using `GITHUB_COM_TOKEN` and `GITHUB_TOOLS_SAP_TOKEN` (the generated placeholders are `change-me`). The configured allowlist defaults to these two hosts:
+
+| Host id            | Web URL                    | API URL                           | Token variable           |
+| ------------------ | -------------------------- | --------------------------------- | ------------------------ |
+| `github-com`       | `https://github.com`       | `https://api.github.com`          | `GITHUB_COM_TOKEN`       |
+| `github-tools-sap` | `https://github.tools.sap` | `https://github.tools.sap/api/v3` | `GITHUB_TOOLS_SAP_TOKEN` |
+
+`FACTORY_GITHUB_HOSTS` can replace the JSON allowlist, but only configured HTTPS hosts can be selected in the UI. The UI never accepts tokens or arbitrary hosts. To use the SAP host, connect to the SAP network or VPN; a corporate HTTP proxy and CA bundle may also be required. The `factory` database and its role are provisioned separately from the assistant database. Existing database volumes are provisioned when `npm start` runs.
+
 ## 🔐 Privacy by design
 
 > [!IMPORTANT]
 > Source code and everything derived from it (chunks, embeddings, prompts, chat history) never leaves your machine. There are no hosted LLM or embedding APIs, no cloud vector stores, no telemetry, and no remote fallback. If local inference is unavailable, requests fail with a clear error.
 
-- **Loopback only:** the API refuses to start on a non-loopback host, and its only HTTP client refuses any destination other than the local runtime.
+- **Loopback only:** the assistant API refuses to start on a non-loopback host, and its only HTTP client refuses any destination other than the local runtime.
 - **Token and origin checks:** every route needs a per-install bearer token, and requests from other websites or rebinding domains get `403`.
 - **Path policy:** sources must sit inside allowed roots (your home directory by default); links that escape them are rejected.
 - **Secrets stay out of the index when git keeps them out:** a code repository is indexed as it would be committed, so files ignored by `.gitignore` or `.git/info/exclude` (such as `.env`) are never read. A secret committed to a repository is indexed like any other content. Document collections also skip secret filenames and secret-looking content. Logs never contain code, prompts, or tokens.
 - **Untrusted input:** indexed files are treated as possible prompt injection and are never placed in the system prompt.
 - **Project privacy modes:** every project is `local` (private) unless you change it, and its sources inherit the mode. `shareable` (public) marks a project's sources as allowed to go to an external destination. Nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the project is shareable, and then only to external clients that ask through the MCP server (see [Use from coding agents](#-use-from-coding-agents)). See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md), [decision 0018](docs/decisions/0018-mcp-retrieval-server.md), and [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
+- **Software factory:** a separate runtime reads the public-project scope through the assistant API and uses only configured GitHub hosts. It has no grants on the assistant database. Stage 1 is read-only and stores no issue bodies; later model and code-execution stages have separate egress and isolation boundaries in [decision 0025](docs/decisions/0025-software-factory.md).
 
 ## 🗺️ Roadmap
 
@@ -309,9 +323,14 @@ npm ci
 cp .env.example .env   # then set POSTGRES_PASSWORD and the matching passwords in the URLs
 npm run db:up          # PostgreSQL + pgvector on 127.0.0.1:28732
 npm run db:migrate
+npm run factory:db:provision   # create the isolated factory role and database
+npm run factory:db:migrate
 npm run start:api      # http://127.0.0.1:3000 (creates .local/api-token.secret on first start)
+npm run start:factory  # http://127.0.0.1:3100 (creates .local/factory-token.secret)
 npm run start:web      # http://localhost:4200, proxies /api to the API and adds the token
 ```
+
+The factory is optional in development. To use it, add `FACTORY_DB_PASSWORD` and `FACTORY_DATABASE_URL` to `.env`. The URL connects as the `factory` role with that password to the `factory` database on `127.0.0.1` and the local Postgres port (`28732` by default). Without the password, `npm run db:up` skips the factory database and `npm run factory:db:provision` fails. Add GitHub tokens and enable `EXTERNAL_DISCLOSURE_ENABLED` only when intentionally using the public-project factory.
 
 | Command                 | Purpose                                                  |
 | ----------------------- | -------------------------------------------------------- |
@@ -339,6 +358,9 @@ PostgreSQL with pgvector runs in Docker (`docker-compose.yml`), bound to `127.0.
 | `npm run db:up` / `npm run db:down`           | Start / stop the dev database (data is kept)                       |
 | `npm run db:migrate`                          | Apply migrations (repeatable)                                      |
 | `npm run db:generate`                         | Generate a migration after editing `schema.ts`                     |
+| `npm run factory:db:provision`                | Create or update the dedicated factory database role and database  |
+| `npm run factory:db:generate`                 | Generate a migration from the factory Drizzle schema               |
+| `npm run factory:db:migrate`                  | Apply factory migrations                                           |
 | `npm run db:reset`                            | Delete all local data, then start and migrate a fresh database     |
 | `npm run db:test:up` / `npm run db:test:down` | Start / remove the throwaway test database (port 28733, in memory) |
 

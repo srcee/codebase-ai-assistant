@@ -9,6 +9,9 @@ import { nxCopyAssetsPlugin } from '@nx/vite/plugins/nx-copy-assets.plugin';
 const tokenFile =
   process.env['API_TOKEN_FILE'] ??
   resolve(import.meta.dirname, '../../.local/api-token.secret');
+const factoryTokenFile =
+  process.env['FACTORY_TOKEN_FILE'] ??
+  resolve(import.meta.dirname, '../../.local/factory-token.secret');
 
 // Read per request so the web server can start before the API creates the file; the token never reaches the bundle.
 function readApiToken(): string | undefined {
@@ -39,18 +42,46 @@ const apiProxy = {
   },
 };
 
+const factoryProxy = {
+  '/factory-api': {
+    target: 'http://127.0.0.1:3100',
+    rewrite: (path: string) => path.replace(/^\/factory-api/, ''),
+    configure: (proxy: {
+      on(
+        event: 'proxyReq',
+        listener: (request: {
+          setHeader(name: string, value: string): void;
+        }) => void,
+      ): void;
+    }) => {
+      proxy.on('proxyReq', (request) => {
+        const token = readToken(factoryTokenFile);
+        if (token) request.setHeader('Authorization', `Bearer ${token}`);
+      });
+    },
+  },
+};
+
+function readToken(path: string): string | undefined {
+  try {
+    return readFileSync(path, 'utf8').trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/web',
   server: {
     port: 4200,
     host: 'localhost',
-    proxy: apiProxy,
+    proxy: { ...apiProxy, ...factoryProxy },
   },
   preview: {
     port: 4300,
     host: 'localhost',
-    proxy: apiProxy,
+    proxy: { ...apiProxy, ...factoryProxy },
   },
   plugins: [react(), nxViteTsPaths(), nxCopyAssetsPlugin(['*.md'])],
   // Uncomment this if you are using workers.

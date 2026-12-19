@@ -38,6 +38,7 @@ import { PrivacyBadge } from './privacy-badge';
 import { PrivacyControl } from './privacy-control';
 import { ProjectActivity } from './project-activity';
 import { SourceCard } from './source-card';
+import { FactoryPanel } from './factory-panel';
 import classes from './projects-view.module.css';
 
 interface ProjectDetailProps {
@@ -53,7 +54,7 @@ interface ProjectDetailProps {
   onDeleted: (id: string) => void;
 }
 
-type Tab = 'sources' | 'activity' | 'settings';
+type Tab = 'sources' | 'activity' | 'settings' | 'factory';
 
 export function ProjectDetail({
   project,
@@ -170,6 +171,9 @@ export function ProjectDetail({
           <Tabs.Tab value="sources">Sources</Tabs.Tab>
           <Tabs.Tab value="activity">Activity</Tabs.Tab>
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
+          {project.privacyMode === 'shareable' && (
+            <Tabs.Tab value="factory">Eddie</Tabs.Tab>
+          )}
         </Tabs.List>
 
         <Tabs.Panel value="sources" pt="md">
@@ -279,6 +283,11 @@ export function ProjectDetail({
             </div>
           </Stack>
         </Tabs.Panel>
+        {project.privacyMode === 'shareable' && (
+          <Tabs.Panel value="factory" pt="md">
+            <FactoryPanel projectId={project.id} />
+          </Tabs.Panel>
+        )}
       </Tabs>
 
       <FolderPicker
