@@ -288,6 +288,8 @@ The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be
 - [x] Source privacy modes and an MCP retrieval server for coding agents
 - [ ] Projects as the privacy boundary, folders picked without typing paths, uploads for code and docs ([Stage 21](docs/stage-21.md))
 - [ ] Session privacy rule and a per-session choice of local or hosted models
+- [ ] Heart of Gold naming theme and character voices for the chat (Marvin) and the software factory (Eddie) ([Stage 25](docs/stage-25.md))
+- [ ] Software factory: issues to pull requests on public projects ([plan](docs/software-factory/sf-stage-1.md))
 - [ ] More document formats (images)
 - [ ] Security hardening and first release
 
