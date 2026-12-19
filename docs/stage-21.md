@@ -116,6 +116,12 @@ Planned after Stage 21, each with its own stage document and, where noted, a dec
 - The first hosted provider behind the chat port, used only by public sessions.
 - Changes decisions 0005 and 0017 and the non-negotiable rules: a second egress path for the provider's HTTPS origin, API keys in local secret storage, the `hosted_inference` disclosure destination in `DisclosurePolicyService`, and tests proving private content and history never reach it.
 
+### Stage 25: Heart of Gold theme and character voices
+
+- A switchable UI naming theme: the product becomes Heart of Gold, the chat Marvin, the software factory Eddie, private projects Earth, and public projects Galaxy. Presentation only; the API, schema, and env names stay.
+- Optional voices: the chat as Marvin and the factory as Eddie, each behind a toggle, without changing facts, citations, or abstention.
+- See [stage-25.md](stage-25.md).
+
 ### Later
 
 - **Private projects over MCP (opt-in):** a second MCP registration with its own token that the user declares local-only (for an agent running a local model). The server trusts the declaration and cannot verify it; the README must say so.

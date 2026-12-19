@@ -23,7 +23,7 @@
 5. Labels: `POST /factory/projects/:projectId/labels` creates the factory labels on the repository (`factory`, `factory:approved`, `factory:needs-human`, `factory:needs-info`) if they are missing.
 6. Web:
    - Settings get the merge policy, merge method, watcher interval, and `followHumanReviews`.
-   - The board gets an "awaiting merge" column.
+   - The board's Awaiting merge column fills, and cards there show the PR's state.
    - The job page shows the approval and the PR's live state.
 
 ## Tests
@@ -33,7 +33,7 @@
 - **Watcher:** merged, closed, changes requested, and closed issue each produce the right transition once, including after a restart.
 - **Rate limits:** backoff on `403` and `429` with `Retry-After`.
 - **Snapshot:** changing the merge policy does not affect running jobs.
-- **Web:** policy settings and the awaiting-merge column.
+- **Web:** policy settings and the Awaiting merge column.
 
 ## Definition of Done
 

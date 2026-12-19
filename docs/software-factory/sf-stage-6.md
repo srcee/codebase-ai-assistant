@@ -1,6 +1,6 @@
-# SF Stage 6 — Talking to the Factory
+# SF Stage 6 — Live Status and Controls
 
-**Goal:** Control the factory from the UI the way the reference controls it from a terminal: ask about jobs, give feedback to a running job, file a new feature, and see progress live.
+**Goal:** See what Eddie is doing from anywhere in the app and steer it: a live indicator on every page, a live board, controls on each job, and budgets.
 
 **Status:** Planned.
 
@@ -8,38 +8,40 @@
 
 ## Steps
 
-1. Schema: `factory_messages` stores the project id, an optional job id, the role (`human` or `factory`), the body, any actions taken, and a timestamp.
-2. Live updates: `GET /factory/projects/:projectId/events` (SSE) streams job status changes, round results, and new artifacts and messages. It sends ids and short summaries; the UI fetches the full bodies.
-3. Factory conversation:
-   - `POST /factory/projects/:projectId/messages` sends a message to the project's factory. It uses the project's `intake` role model, with the job list, recent events, and retrieved evidence as quoted context.
-   - Its reply may propose actions from a closed list: create an issue with the factory label, reject a job, pause or resume a job, re-run a job, add feedback to a job.
-   - Every proposed action needs a confirmation click in the UI, and the factory runs it through the same services and checks as the matching route.
-4. Job conversation: `POST /factory/jobs/:id/messages` attaches feedback to a job. A job in `needs_human` or `awaiting_merge` with feedback starts a new round, with the feedback as findings for the builder.
-5. Controls: Run now, Pause, Resume, Reject (with a reason posted on the issue), Retry from a step (intake, spec, or build), and Cancel. Each is a route that goes through `JobLifecycleService`.
-6. Costs and budgets:
-   - A project overview shows spend per job, per role, and per model over time.
-   - A monthly project budget (setting) stops new jobs when it's reached.
-7. Notifications: in-app only. A badge counts jobs waiting on a human (`needs_info`, `needs_human`, `awaiting_merge`).
-8. Web:
-   - A chat panel on the Factory tab and on each job page.
-   - The board updates live.
+1. Live updates:
+   - `GET /factory/events` (SSE) streams job status and wait-reason changes, round results, and new artifacts for all linked projects, with a `projectId` on each event. `GET /factory/projects/:projectId/events` is the same stream filtered to one project.
+   - Events carry ids, statuses, and short summaries; the UI fetches full bodies. Reconnect resumes from the last event id.
+   - `GET /factory/status` returns the current snapshot the indicator starts from: running and waiting counts per project, the jobs waiting on a human, and the limits in use.
+2. Live indicator:
+   - An Eddie indicator in the app header, on every page including chat. It shows the number of running jobs with an activity pulse, and a badge with the number of jobs waiting on a human (`needs_info`, `needs_human`, `awaiting_merge`).
+   - Its popover lists active jobs (project, issue, step, round, elapsed time, cost so far, wait reason) and links to each job and board.
+   - It shows "Eddie offline" when the factory service is down, and is hidden when no project is linked.
+   - The web app opens one shared `EventSource` for the whole app, so factory events never compete with chat streams for browser connections.
+3. Live board and job page:
+   - The project board and a global board (one swimlane per project) update live; cards move between columns as events arrive.
    - The job page shows its events as they happen.
+4. Job feedback: `POST /factory/jobs/:id/messages` attaches feedback to a job, stored in `factory_messages` (project id, job id, role `human`, body, time). A job in `needs_human` or `awaiting_merge` with feedback starts a new round, with the feedback as findings for the builder.
+5. Controls: Run now, Pause, Resume, Reject (with a reason posted on the issue), Retry from a step (intake, spec, or build), and Cancel. Each is a route that goes through `JobLifecycleService`, and the board's drags call the same routes.
+6. Budgets: a monthly project budget and a monthly machine budget (settings) stop new jobs when reached, with `budget_reached`, and let running ones finish their current step. Both read the usage ledger.
+7. Notifications: in-app only, through the indicator.
 
 ## Tests
 
-- **Actions:** the closed action list is enforced; no action runs without confirmation; actions go through the same checks as routes (a rejected job cannot be resumed, a private project cannot start jobs).
-- **Prompt injection:** a message or a quoted issue that asks for an action outside the list, or for secrets, gets no action and no secret in the reply.
-- **SSE:** reconnect resumes from the last event id; events carry no artifact bodies, issue text, or code.
-- **Budgets:** the monthly budget stops new jobs and lets running ones finish their current step.
-- **Logs:** message bodies are never logged.
-- **Web:** chat with action confirmation, live board, controls, and cost views.
+- **SSE:** the global stream carries events of every linked project and the project stream only its own; reconnect resumes from the last event id; events carry no artifact bodies, issue text, or code.
+- **Indicator:** counts match the status snapshot and follow events; offline and hidden states; one `EventSource` is open however many pages subscribe.
+- **Controls:** each control goes through the lifecycle checks (a rejected job cannot be resumed, a private project cannot start jobs); a refused drag changes nothing.
+- **Budgets:** the monthly project and machine budgets stop new jobs and let running ones finish their current step.
+- **Logs:** feedback bodies are never logged.
+- **Web:** header indicator on chat and project pages, popover, live board movement, global board, and controls.
 
 ## Definition of Done
 
-- Everything the reference does through `/factory` commands can be done from the UI: run, ask, give feedback, reject, and file a feature.
+- From the chat page, the header shows how many jobs Eddie is running and how many wait on the user, and one click opens the job.
+- Cards move across the board live, and every control works from the UI.
 - Lint, test, and build pass for every touched project.
 
 ## Out of scope
 
+- The conversation with Eddie (Stage 7) and the dashboards (Stage 8).
 - Email, Slack, or other outbound notifications.
 - Multi-user accounts and permissions inside the factory.
