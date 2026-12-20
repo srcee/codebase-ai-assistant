@@ -2,7 +2,14 @@
 
 **Goal:** Turn a factory issue into a job with a recorded lifecycle, give it its own git worktree, run several jobs at once within machine, project, and provider limits, and run the project's checks. Agents come in Stage 3; here a human starts jobs and the gate runs on the base branch and on job branches.
 
-**Status:** Planned.
+**Status:** Implemented. Notes on how the plan was realized:
+
+- A started job (a free slot and a prepared worktree) moves from `queued` to `build`; a human is the builder in this stage. Requesting a gate (`POST /factory/jobs/:id/gate`) moves a `build` job to `gate` with `waiting_for_gate_slot`, and the scheduler (or the request itself) starts it when a gate slot is free. A finished gate returns the job to `build` and records the round and a `checks` artifact.
+- `FACTORY_JOB_SLOT` is the gate's machine-wide slot number (0 to `FACTORY_MAX_CONCURRENT_GATES` minus 1), so gates of different projects also never share a port.
+- `POST /factory/projects/:projectId/verify` is synchronous and answers `409` while every gate slot is busy; its result is shown once and not stored.
+- The Backlog column lists labeled open issues that have no active job. Installing dependencies is part of the checks command.
+- Resuming a paused job puts it back in `queued` with `waiting_for_slot`, so a resume never exceeds a limit; when a slot frees up it continues in its existing worktree. A paused gate run is abandoned.
+- `factory_job_events` refuses updates with a trigger; rows are only removed with their job.
 
 **Prerequisites:** SF Stage 1, decision 0025.
 
@@ -72,4 +79,5 @@
 - Agents and hosted models.
 - Pushing branches and opening PRs.
 - A container per job. Parallel jobs share the factory container and are separated by worktree, non-root user, and environment; decision 0025 records stronger isolation (a container per job without giving the factory the Docker socket) as a later option.
-- Network isolation of the checks process. Decision 0025 records this as a known risk; the factory only runs on public projects, and the environment allowlist keeps secrets out of reach.
+- Network isolation of the checks process. Decision 0025 records this as a known risk.
+- Isolation of the checks from the factory's secrets. The checks run as the factory's own user and can read what it can, including its tokens and database URL, so only trusted repositories may be linked. Gate isolation is a prerequisite of SF Stage 3.

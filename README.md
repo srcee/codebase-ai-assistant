@@ -266,7 +266,7 @@ The server reads `CAA_API_URL` (default `http://localhost:28731/api`; it must be
 
 ## 🏭 Software factory
 
-The factory is a separate NestJS service and database for a public project's read-only GitHub issue queue. In Stage 1 it stores the linked repository settings, lists open issues with the configured label, and does not store issue bodies, execute repository code, or write to GitHub. Its database uses a dedicated `factory` role; the factory process never receives the assistant database URL. See [decision 0025](docs/decisions/0025-software-factory.md) and [the stage plan](docs/software-factory/sf-stage-1.md).
+The factory is a separate NestJS service and database for a public project's GitHub issues. Stage 1 stores the linked repository settings and lists open issues with the configured label. Stage 2 adds jobs: a job is one issue with a recorded lifecycle, its own git worktree, and a gate that runs the project's checks command. It does not store issue bodies and does not write to GitHub; agents, pushes, and pull requests come in later stages. Its database uses a dedicated `factory` role; the factory process never receives the assistant database URL. See [decision 0025](docs/decisions/0025-software-factory.md), [Stage 1](docs/software-factory/sf-stage-1.md), and [Stage 2](docs/software-factory/sf-stage-2.md).
 
 It is **unavailable by default** and makes no outbound calls until `EXTERNAL_DISCLOSURE_ENABLED=true`. Configure read-only personal access tokens in `.env` using `GITHUB_COM_TOKEN` and `GITHUB_TOOLS_SAP_TOKEN` (the generated placeholders are `change-me`). The configured allowlist defaults to these two hosts:
 
@@ -276,6 +276,19 @@ It is **unavailable by default** and makes no outbound calls until `EXTERNAL_DIS
 | `github-tools-sap` | `https://github.tools.sap` | `https://github.tools.sap/api/v3` | `GITHUB_TOOLS_SAP_TOKEN` |
 
 `FACTORY_GITHUB_HOSTS` can replace the JSON allowlist, but only configured HTTPS hosts can be selected in the UI. The UI never accepts tokens or arbitrary hosts. To use the SAP host, connect to the SAP network or VPN; a corporate HTTP proxy and CA bundle may also be required. The `factory` database and its role are provisioned separately from the assistant database. Existing database volumes are provisioned when `npm start` runs.
+
+### Jobs, worktrees, and the gate
+
+The Eddie tab shows a board. Drag a backlog card to **Queued** to create a job, or drag any active card to **Rejected** to stop it (a reason is required). A job moves through `queued`, `build`, and the other lifecycle statuses; each move is stored with its reason, and a job that is not working always shows why (for example `waiting_for_slot` or `project_not_public`).
+
+- **Worktrees:** each project has one clone and each job has its own worktree on `factory/<issue>-<slug>`, under `FACTORY_WORK_DIR` (`.local/factory-work`, or the `factory-work` volume in Docker). Git authenticates through `GIT_ASKPASS`; the token is never written into a remote URL, `.git/config`, or a log. Worktrees are removed after the project's retention (default 24 hours) once the job has ended. The Docker image installs `git`; each worktree installs its own dependencies, which is the job of the checks command (for example `npm ci && npm run check`).
+- **Gate:** the checks command runs in the worktree as a child process, never as root, with a timeout and an output cap. The child gets only `PATH`, `HOME`, locale variables, the variables the project declares, and `FACTORY_JOB_SLOT`; GitHub tokens, the factory token, and `FACTORY_DATABASE_URL` are not passed in its environment. The checks still run as the factory's own user and can read what it can, tokens included, so **link only repositories you trust**; isolating the checks is a prerequisite of Stage 3. A project can use the slot in its variables, for example `PORT=4300+${FACTORY_JOB_SLOT}`. The slot is the gate's machine-wide slot number (0 to `FACTORY_MAX_CONCURRENT_GATES` minus 1), so parallel gates never share a port or database name. A diff that touches a protected path fails the gate before the checks run. Output is stored in a `checks` artifact and never logged.
+- **Verify:** in Settings, **Verify** runs the checks command on a clean checkout of the base branch to prove it works.
+- **Limits:** a project's `concurrency` (default 1), `FACTORY_MAX_CONCURRENT_JOBS` (default 2), and `FACTORY_MAX_CONCURRENT_GATES` (default 1) apply together. A job held back stays `queued` with `waiting_for_slot`, and its history says which limit holds it. A resumed job also waits for a slot, then continues in its worktree. Lowering a limit never stops running work.
+- **Privacy:** a project that stops being public pauses its running jobs with `project_not_public`, and the scheduler starts nothing for it. A restart resumes from the stored state; a gate that was running becomes a round with result `error`.
+- **Failure modes:** a job whose worktree cannot be prepared moves to `failed` with a fixed message. Verify answers `409` while every gate slot is busy, `422` when no checks command is set, and `502` when the base branch cannot be checked out.
+
+Other variables: `FACTORY_SCHEDULER_INTERVAL_MS` (default 5000), `FACTORY_GATE_OUTPUT_LIMIT_BYTES` (default 262144), and `FACTORY_GIT_TIMEOUT_MS` (default 600000).
 
 ## 🔐 Privacy by design
 
@@ -288,7 +301,7 @@ It is **unavailable by default** and makes no outbound calls until `EXTERNAL_DIS
 - **Secrets stay out of the index when git keeps them out:** a code repository is indexed as it would be committed, so files ignored by `.gitignore` or `.git/info/exclude` (such as `.env`) are never read. A secret committed to a repository is indexed like any other content. Document collections also skip secret filenames and secret-looking content. Logs never contain code, prompts, or tokens.
 - **Untrusted input:** indexed files are treated as possible prompt injection and are never placed in the system prompt.
 - **Project privacy modes:** every project is `local` (private) unless you change it, and its sources inherit the mode. `shareable` (public) marks a project's sources as allowed to go to an external destination. Nothing is disclosed unless `EXTERNAL_DISCLOSURE_ENABLED=true` and the project is shareable, and then only to external clients that ask through the MCP server (see [Use from coding agents](#-use-from-coding-agents)). See [decision 0017](docs/decisions/0017-source-privacy-and-disclosure-policy.md), [decision 0018](docs/decisions/0018-mcp-retrieval-server.md), and [decision 0019](docs/decisions/0019-projects-as-privacy-boundary.md).
-- **Software factory:** a separate runtime reads the public-project scope through the assistant API and uses only configured GitHub hosts. It has no grants on the assistant database. Stage 1 is read-only and stores no issue bodies; later model and code-execution stages have separate egress and isolation boundaries in [decision 0025](docs/decisions/0025-software-factory.md).
+- **Software factory:** a separate runtime reads the public-project scope through the assistant API and uses only configured GitHub hosts. It has no grants on the assistant database. Stage 2 runs a project's checks command in per-job git worktrees with a restricted environment and writes nothing to GitHub; model and agent stages have separate egress and isolation boundaries in [decision 0025](docs/decisions/0025-software-factory.md).
 
 ## 🗺️ Roadmap
 

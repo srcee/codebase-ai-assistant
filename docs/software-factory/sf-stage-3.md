@@ -4,7 +4,7 @@
 
 **Status:** Planned.
 
-**Prerequisites:** SF Stage 2.
+**Prerequisites:** SF Stage 2, and gate isolation. From this stage agents write code from issue text that anyone can submit, and the gate runs that code. Before it does, the checks must run in a runner container (later one per job) that holds no GitHub token, factory token, assistant API token, or database URL. In Stage 2 the checks run as the factory's own user, which is acceptable only because a human links trusted repositories.
 
 ## Steps
 

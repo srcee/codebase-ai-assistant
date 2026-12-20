@@ -1,0 +1,60 @@
+.board {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: var(--mantine-spacing-xs);
+}
+
+.sideLane {
+  display: flex;
+  gap: var(--mantine-spacing-sm);
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-top: var(--mantine-spacing-sm);
+  border-top: 1px dashed var(--mantine-color-default-border);
+}
+
+.column {
+  flex: 0 0 220px;
+  min-width: 220px;
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default-hover);
+}
+
+.dropTarget {
+  border-style: dashed;
+}
+
+.dropActive {
+  border-color: var(--mantine-primary-color-filled);
+  background: var(--mantine-primary-color-light);
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 32px;
+}
+
+.card {
+  padding: var(--mantine-spacing-xs);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-body);
+}
+
+.draggable {
+  cursor: grab;
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,6 @@
+import { index } from 'drizzle-orm/pg-core';
+import type { Columns } from './columns';
+
+export const indexes = (table: Columns) => [
+  index('factory_artifacts_job_idx').on(table.jobId, table.createdAt),
+];

@@ -1,6 +1,6 @@
 # 0025: Software factory
 
-Status: accepted (Stage 1)
+Status: accepted (Stage 1); amended for Stage 2
 
 ## Context
 
@@ -18,6 +18,14 @@ The assistant is deliberately a local, read-only code and document search tool. 
 - **Learning requires human approval.** Learned repository conventions may be proposed as knowledge, but they affect agent behavior only after a human reviews and approves the change. Repository content and issue text are untrusted input and cannot change system policy or expand tools.
 - **Secrets and logs.** Tokens, model credentials, connection strings, repository content, prompts, and raw request payloads are excluded from logs and API responses. Errors use fixed sanitized messages and status codes. Credentials are supplied through ignored local environment/config files with restrictive permissions; committed examples contain placeholders only.
 - **Repository-code risk.** Stage 1 does not run code or write to GitHub. Later stages execute untrusted repository code only in per-job worktrees with bounded resources, concurrency, timeouts, and a restricted environment. A worktree alone is not a security sandbox; the execution boundary must deny access to host credentials, assistant data, and unrestricted network access. The factory must fail closed when that boundary is unavailable.
+
+## Stage 2: jobs, worktrees, and the gate
+
+- **Lifecycle.** `JobLifecycleService` is the only writer of a job's status and wait reason. It checks each move against a table of allowed transitions and writes the event in the same transaction. A job that is not working always carries a wait reason, enforced by a database CHECK as well.
+- **Where code runs.** The checks command runs inside the factory container, in a per-job git worktree, as the container's non-root user (the gate refuses to run as root). Parallel jobs share the container and the user, and are separated by worktree and environment. Decision 0025 still records stronger isolation (a container per job without the Docker socket) as a later option.
+- **Environment allowlist.** The child process gets `PATH`, `HOME`, locale variables, project-declared variables, and `FACTORY_JOB_SLOT`. Project declarations cannot use `FACTORY_*` names, host token variables, or assistant credentials. The slot is machine-wide so parallel gates never collide on ports or databases.
+- **Git credentials.** Git authenticates through `GIT_ASKPASS` with the host token in the child's environment only. Remote URLs carry no credentials, and credential helpers are disabled so nothing is stored. Git output never reaches an error message or a log.
+- **Known risk.** The checks process has no network isolation, and it runs as the factory's own user, so it can read what the factory can: the host tokens, the factory token, and the factory database URL (for example through the factory process or the token files). The environment allowlist only keeps those values out of the child's environment. Stage 2 therefore requires that a human links only trusted repositories. Gate isolation (a runner container without those secrets) is a prerequisite of SF Stage 3, where agents write the code the gate runs.
 
 ## Consequences
 

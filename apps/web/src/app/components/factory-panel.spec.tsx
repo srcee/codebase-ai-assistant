@@ -1,10 +1,67 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { faker } from '@codebase-ai/shared-testing';
+import { factorySettingsFactory } from '../../testing/factory-fixtures';
 import { json, mockApi } from '../../testing/mock-api';
 import { render } from '../../testing/render';
 import { FactoryPanel } from './factory-panel';
 
 describe('FactoryPanel', () => {
+  it('opens on the board and keeps repository and check settings in a Settings tab', async () => {
+    const projectId = faker.string.uuid();
+    mockApi({
+      'GET /factory-api/factory/hosts': () =>
+        json(200, [
+          {
+            id: 'github-com',
+            label: 'GitHub.com',
+            webUrl: 'https://github.com',
+            tokenConfigured: true,
+          },
+        ]),
+      'GET /factory-api/factory/projects': () =>
+        json(200, [
+          {
+            projectId,
+            name: faker.word.noun(),
+            status: 'public',
+            repository: {
+              hostId: 'github-com',
+              owner: 'acme',
+              repo: 'app',
+              baseBranch: 'main',
+              label: 'factory',
+              enabled: true,
+              tokenConfigured: true,
+              hostLabel: 'GitHub.com',
+            },
+          },
+        ]),
+      [`GET /factory-api/factory/projects/${projectId}/issues`]: () =>
+        json(200, []),
+      [`GET /factory-api/factory/projects/${projectId}/jobs`]: () =>
+        json(200, []),
+      [`GET /factory-api/factory/projects/${projectId}/settings`]: () =>
+        json(200, factorySettingsFactory.build({ projectId })),
+    });
+    render(<FactoryPanel projectId={projectId} />);
+
+    expect(await screen.findByLabelText('Factory board')).toBeTruthy();
+    expect(
+      screen.queryByRole('form', { name: 'Link factory repository' }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+
+    expect(
+      await screen.findByRole('form', { name: 'Link factory repository' }),
+    ).toBeTruthy();
+    expect(
+      await screen.findByRole('form', {
+        name: 'Factory project settings form',
+      }),
+    ).toBeTruthy();
+  });
+
   it('shows an unavailable state when the factory API is down', async () => {
     mockApi({
       'GET /factory-api/factory/hosts': () =>
@@ -57,6 +114,8 @@ describe('FactoryPanel', () => {
         ]),
       [`GET /factory-api/factory/projects/${projectId}/issues`]: () =>
         json(200, [issue]),
+      [`GET /factory-api/factory/projects/${projectId}/jobs`]: () =>
+        json(200, []),
     });
     render(<FactoryPanel projectId={projectId} />);
 
@@ -104,6 +163,8 @@ describe('FactoryPanel', () => {
           },
         ]),
       [`GET /factory-api/factory/projects/${projectId}/issues`]: () =>
+        json(403, { message: 'Project is not public' }),
+      [`GET /factory-api/factory/projects/${projectId}/jobs`]: () =>
         json(403, { message: 'Project is not public' }),
     });
     render(<FactoryPanel projectId={projectId} />);

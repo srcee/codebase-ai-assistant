@@ -93,6 +93,44 @@ describe('GitHubRestAdapter', () => {
     ).rejects.toMatchObject({ reason: 'http', status: 500 });
   });
 
+  it('reads one issue with its state and pull request flag', async () => {
+    const { adapter, host } = setup();
+    const issue = gitHubIssueFactory.build({
+      labels: [{ name: 'factory' }],
+      state: 'closed',
+    });
+    const fetch = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify(issue), { status: 200 }));
+
+    const result = await adapter.getIssue(host, 'owner', 'repo', issue.number);
+
+    expect(result).toMatchObject({
+      number: issue.number,
+      title: issue.title,
+      labels: ['factory'],
+      open: false,
+      pullRequest: false,
+    });
+    expect(String(fetch.mock.calls[0][0])).toContain(
+      `/repos/owner/repo/issues/${issue.number}`,
+    );
+  });
+
+  it('returns null for a missing issue and propagates other failures', async () => {
+    const { adapter, host } = setup();
+    const fetch = jest.spyOn(global, 'fetch');
+    fetch.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    await expect(
+      adapter.getIssue(host, 'owner', 'repo', 9),
+    ).resolves.toBeNull();
+
+    fetch.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    await expect(
+      adapter.getIssue(host, 'owner', 'repo', 9),
+    ).rejects.toMatchObject({ reason: 'http', status: 500 });
+  });
+
   it('rejects an issues response with an unexpected shape', async () => {
     const { adapter, host } = setup();
     jest

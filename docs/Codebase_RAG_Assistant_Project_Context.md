@@ -12,7 +12,7 @@ The defining requirement is privacy: in V1, repository source code and informati
 
 The initial product is a developer tool, not an autonomous coding agent. It searches and explains code; it does not run shell commands, edit files, create commits, or open pull requests.
 
-The separate software factory is an opt-in companion runtime for read-only GitHub issue intake on public projects. It has its own database role, GitHub credentials, and fixed egress allowlist; it never receives the assistant database URL. Stage 1 does not run repository code or write to GitHub. See [decision 0025](decisions/0025-software-factory.md) and [the software-factory stages](software-factory/sf-stage-1.md).
+The separate software factory is an opt-in companion runtime for read-only GitHub issue intake on public projects. It has its own database role, GitHub credentials, and fixed egress allowlist; it never receives the assistant database URL. Stage 1 does not run repository code or write to GitHub. Stage 2 adds jobs, git worktrees, and a gate that runs a project's checks command with a restricted environment; it still writes nothing to GitHub. See [decision 0025](decisions/0025-software-factory.md) and [the software-factory stages](software-factory/sf-stage-1.md).
 
 The same engine also serves product owners: document collections (specs, permission matrices, wiki exports, schemas, design exports, screenshots) are indexed next to code, grouped into projects, and answer questions such as "what permissions does the Reviewer role have?" with citations to section, page, table row, schema entity, or image. The privacy invariant covers documents exactly as it covers code (decisions 0009-0012).
 

@@ -135,6 +135,37 @@ const envSchema = z.object({
     .min(1000)
     .max(120000)
     .default(15000),
+  FACTORY_WORK_DIR: z.string().min(1).default('.local/factory-work'),
+  FACTORY_MAX_CONCURRENT_JOBS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(32)
+    .default(2),
+  FACTORY_MAX_CONCURRENT_GATES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(16)
+    .default(1),
+  FACTORY_SCHEDULER_INTERVAL_MS: z.coerce
+    .number()
+    .int()
+    .min(100)
+    .max(600000)
+    .default(5000),
+  FACTORY_GATE_OUTPUT_LIMIT_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1024)
+    .max(5242880)
+    .default(262144),
+  FACTORY_GIT_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1000)
+    .max(3600000)
+    .default(600000),
 });
 
 export interface FactoryGitHubHost {
@@ -157,6 +188,12 @@ export interface FactoryConfig {
   githubHosts: FactoryGitHubHost[];
   externalDisclosureEnabled: boolean;
   httpTimeoutMs: number;
+  workDir: string;
+  maxConcurrentJobs: number;
+  maxConcurrentGates: number;
+  schedulerIntervalMs: number;
+  gateOutputLimitBytes: number;
+  gitTimeoutMs: number;
 }
 
 export const FACTORY_CONFIG = 'FACTORY_CONFIG';
@@ -207,5 +244,11 @@ export function loadFactoryConfig(
     githubHosts,
     externalDisclosureEnabled: value.EXTERNAL_DISCLOSURE_ENABLED,
     httpTimeoutMs: value.FACTORY_HTTP_TIMEOUT_MS,
+    workDir: resolve(value.FACTORY_WORK_DIR),
+    maxConcurrentJobs: value.FACTORY_MAX_CONCURRENT_JOBS,
+    maxConcurrentGates: value.FACTORY_MAX_CONCURRENT_GATES,
+    schedulerIntervalMs: value.FACTORY_SCHEDULER_INTERVAL_MS,
+    gateOutputLimitBytes: value.FACTORY_GATE_OUTPUT_LIMIT_BYTES,
+    gitTimeoutMs: value.FACTORY_GIT_TIMEOUT_MS,
   };
 }

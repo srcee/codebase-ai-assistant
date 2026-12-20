@@ -1,29 +1,29 @@
 import {
   Alert,
-  Anchor,
   Badge,
   Button,
   Group,
   Select,
   Stack,
+  Tabs,
   Text,
   TextInput,
   Title,
 } from '@mantine/core';
-import { IconAlertCircle, IconBrandGithub } from '@tabler/icons-react';
+import { IconAlertCircle } from '@tabler/icons-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   type FactoryHost,
-  type FactoryIssue,
   type FactoryProject,
   FactoryApiError,
   getFactoryHosts,
-  getFactoryIssues,
   getFactoryProjects,
   linkFactoryProject,
   unlinkFactoryProject,
 } from '../api/factory';
 import { errorMessage } from '../api/http';
+import { FactorySettingsForm } from './factory-settings-form';
+import { FactoryWorkspace } from './factory-workspace';
 
 interface FactoryPanelProps {
   projectId: string;
@@ -32,7 +32,6 @@ interface FactoryPanelProps {
 export function FactoryPanel({ projectId }: FactoryPanelProps) {
   const [hosts, setHosts] = useState<FactoryHost[]>([]);
   const [project, setProject] = useState<FactoryProject | null>(null);
-  const [issues, setIssues] = useState<FactoryIssue[]>([]);
   const [hostId, setHostId] = useState<string | null>(null);
   const [owner, setOwner] = useState('');
   const [repo, setRepo] = useState('');
@@ -60,12 +59,10 @@ export function FactoryPanel({ projectId }: FactoryPanelProps) {
         setRepo(selected.repository.repo);
         setBaseBranch(selected.repository.baseBranch);
         setLabel(selected.repository.label);
-        setIssues(await getFactoryIssues(projectId));
         setLinkStatus(
           `${selected.repository.tokenConfigured ? 'token configured' : 'token missing'} · repository readable`,
         );
       } else {
-        setIssues([]);
         setLinkStatus(null);
       }
       setError(null);
@@ -77,7 +74,6 @@ export function FactoryPanel({ projectId }: FactoryPanelProps) {
           status: 'project-not-public',
           repository: null,
         });
-        setIssues([]);
         setLinkStatus(null);
       }
       setError(errorMessage(caught));
@@ -118,7 +114,6 @@ export function FactoryPanel({ projectId }: FactoryPanelProps) {
     try {
       await unlinkFactoryProject(projectId);
       setProject(null);
-      setIssues([]);
       setLinkStatus(null);
       setError(null);
     } catch (caught) {
@@ -147,6 +142,70 @@ export function FactoryPanel({ projectId }: FactoryPanelProps) {
   }
 
   const linked = project?.repository ?? null;
+  const repositoryForm = (
+    <section>
+      <Title order={3} size="h5" mb="xs">
+        Repository settings
+      </Title>
+      <form
+        aria-label="Link factory repository"
+        onSubmit={(event) => void save(event)}
+      >
+        <Stack gap="sm">
+          <Select
+            label="GitHub host"
+            data={hosts.map((host) => ({
+              value: host.id,
+              label: `${host.label}${host.tokenConfigured ? '' : ' (token not configured)'}`,
+              disabled: !host.tokenConfigured,
+            }))}
+            value={hostId}
+            onChange={setHostId}
+            required
+          />
+          <Group grow align="flex-start">
+            <TextInput
+              label="Owner"
+              value={owner}
+              onChange={(event) => setOwner(event.currentTarget.value)}
+              required
+            />
+            <TextInput
+              label="Repository"
+              value={repo}
+              onChange={(event) => setRepo(event.currentTarget.value)}
+              required
+            />
+          </Group>
+          <Group grow align="flex-start">
+            <TextInput
+              label="Base branch"
+              value={baseBranch}
+              onChange={(event) => setBaseBranch(event.currentTarget.value)}
+              required
+            />
+            <TextInput
+              label="Issue label"
+              value={label}
+              onChange={(event) => setLabel(event.currentTarget.value)}
+              required
+            />
+          </Group>
+          <Group>
+            <Button type="submit" loading={saving} disabled={!hostId}>
+              {linked ? 'Save repository' : 'Link repository'}
+            </Button>
+            {linked && (
+              <Button variant="default" onClick={() => void unlink()}>
+                Unlink
+              </Button>
+            )}
+          </Group>
+        </Stack>
+      </form>
+    </section>
+  );
+
   return (
     <Stack gap="lg" aria-label="Software factory">
       {error && (
@@ -163,95 +222,24 @@ export function FactoryPanel({ projectId }: FactoryPanelProps) {
           {linkStatus}
         </Badge>
       )}
-      <section>
-        <Title order={3} size="h5" mb="xs">
-          Repository settings
-        </Title>
-        <form
-          aria-label="Link factory repository"
-          onSubmit={(event) => void save(event)}
-        >
-          <Stack gap="sm">
-            <Select
-              label="GitHub host"
-              data={hosts.map((host) => ({
-                value: host.id,
-                label: `${host.label}${host.tokenConfigured ? '' : ' (token not configured)'}`,
-                disabled: !host.tokenConfigured,
-              }))}
-              value={hostId}
-              onChange={setHostId}
-              required
-            />
-            <Group grow align="flex-start">
-              <TextInput
-                label="Owner"
-                value={owner}
-                onChange={(event) => setOwner(event.currentTarget.value)}
-                required
-              />
-              <TextInput
-                label="Repository"
-                value={repo}
-                onChange={(event) => setRepo(event.currentTarget.value)}
-                required
-              />
-            </Group>
-            <Group grow align="flex-start">
-              <TextInput
-                label="Base branch"
-                value={baseBranch}
-                onChange={(event) => setBaseBranch(event.currentTarget.value)}
-                required
-              />
-              <TextInput
-                label="Issue label"
-                value={label}
-                onChange={(event) => setLabel(event.currentTarget.value)}
-                required
-              />
-            </Group>
-            <Group>
-              <Button type="submit" loading={saving} disabled={!hostId}>
-                {linked ? 'Save repository' : 'Link repository'}
-              </Button>
-              {linked && (
-                <Button variant="default" onClick={() => void unlink()}>
-                  Unlink
-                </Button>
-              )}
-            </Group>
-          </Stack>
-        </form>
-      </section>
-      {linked && (
-        <section>
-          <Title order={3} size="h5" mb="xs">
-            Issue queue
-          </Title>
-          {issues.length === 0 ? (
-            <Text size="sm" c="dimmed">
-              No open issues with the <strong>{linked.label}</strong> label.
-            </Text>
-          ) : (
-            <Stack gap="xs" component="ul" aria-label="Factory issue queue">
-              {issues.map((issue) => (
-                <li key={issue.number}>
-                  <Group gap="xs">
-                    <IconBrandGithub size={16} aria-hidden />
-                    <Anchor href={issue.url} target="_blank" rel="noreferrer">
-                      #{issue.number} {issue.title}
-                    </Anchor>
-                    <Text size="xs" c="dimmed">
-                      {issue.author} ·{' '}
-                      {new Date(issue.updatedAt).toLocaleDateString()}
-                    </Text>
-                  </Group>
-                </li>
-              ))}
+      {linked ? (
+        <Tabs defaultValue="board" keepMounted={false}>
+          <Tabs.List>
+            <Tabs.Tab value="board">Board</Tabs.Tab>
+            <Tabs.Tab value="settings">Settings</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="board" pt="md">
+            <FactoryWorkspace projectId={projectId} issueLabel={linked.label} />
+          </Tabs.Panel>
+          <Tabs.Panel value="settings" pt="md">
+            <Stack gap="xl">
+              {repositoryForm}
+              <FactorySettingsForm projectId={projectId} />
             </Stack>
-          )}
-        </section>
+          </Tabs.Panel>
+        </Tabs>
+      ) : (
+        repositoryForm
       )}
     </Stack>
   );
