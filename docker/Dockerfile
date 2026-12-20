@@ -40,11 +40,15 @@ CMD ["node", "main.js"]
 
 FROM ${NODE_IMAGE} AS factory
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production FACTORY_WORK_DIR=/work
+# git clones and checks the repositories; the checks need whatever toolchain the project uses.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /workspace/dist/apps/factory/package.json /workspace/dist/apps/factory/package-lock.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /workspace/dist/apps/factory ./
-RUN mkdir -p /run/factory-token && chown node:node /run/factory-token && chmod 700 /run/factory-token
+RUN mkdir -p /run/factory-token /work && chown node:node /run/factory-token /work && chmod 700 /run/factory-token
 USER node
 CMD ["node", "main.js"]
 

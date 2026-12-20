@@ -1,0 +1,97 @@
+import {
+  Injectable,
+  UnprocessableEntityException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { JobStatus } from '../../../database/schema/shared/values';
+import { FactoryProjectsService } from '../../projects/services/factory-projects.service';
+import { JobStateConflictError } from '../errors/job-state-conflict.error';
+import type { JobDetailResponse, JobResponse } from '../types/job-responses';
+import type { JobRow } from '../types/job-rows';
+import { JobLifecycleService } from './job-lifecycle.service';
+import { JobsQueryService } from './jobs-query.service';
+import { RunningWorkRegistry } from './running-work-registry.service';
+
+@Injectable()
+export class JobsService {
+  constructor(
+    private readonly projects: FactoryProjectsService,
+    private readonly lifecycle: JobLifecycleService,
+    private readonly queries: JobsQueryService,
+    private readonly running: RunningWorkRegistry,
+  ) {}
+
+  async create(projectId: string, issueNumber: number): Promise<JobResponse> {
+    const linked = await this.projects.requireLinkedProject(projectId);
+    const issue = await this.projects.issue(linked, issueNumber);
+    if (!issue) throw new NotFoundException('Issue not found');
+    if (issue.pullRequest || !issue.open) {
+      throw new UnprocessableEntityException('Issue is not an open issue');
+    }
+    if (!issue.labels.includes(linked.link.label)) {
+      throw new UnprocessableEntityException(
+        'Issue does not have the factory label',
+      );
+    }
+    const job = await this.lifecycle.open({
+      projectId,
+      issueNumber,
+      issueTitle: issue.title,
+      actor: 'human',
+    });
+    return this.queries.respond(job);
+  }
+
+  async list(projectId: string): Promise<JobResponse[]> {
+    await this.projects.requirePublic(projectId);
+    return this.queries.listForProject(projectId);
+  }
+
+  async get(jobId: string): Promise<JobDetailResponse> {
+    const job = await this.queries.require(jobId);
+    await this.projects.requirePublic(job.projectId);
+    return this.queries.detail(job);
+  }
+
+  async pause(jobId: string): Promise<JobResponse> {
+    const job = await this.queries.require(jobId);
+    const updated = await this.lifecycle.transition(jobId, {
+      to: 'paused',
+      waitReason: 'paused_by_human',
+      actor: 'human',
+      reasonCode: 'paused_by_human',
+      expectedStatus: job.status as JobStatus,
+    });
+    this.running.abort(jobId);
+    return this.queries.respond(updated);
+  }
+
+  /** A resumed job waits for a slot again, so resuming never exceeds the limits; the scheduler reuses its worktree. */
+  async resume(jobId: string): Promise<JobResponse> {
+    const job = await this.queries.require(jobId);
+    await this.projects.requirePublic(job.projectId);
+    if (job.status !== 'paused') throw new JobStateConflictError();
+    const updated = await this.lifecycle.transition(jobId, {
+      to: 'queued',
+      waitReason: 'waiting_for_slot',
+      actor: 'human',
+      reasonCode: 'resumed',
+      expectedStatus: 'paused',
+    });
+    return this.queries.respond(updated);
+  }
+
+  /** No privacy check: a job of a project that turned private must stay stoppable. */
+  async reject(jobId: string, reason: string): Promise<JobResponse> {
+    const job: JobRow = await this.queries.require(jobId);
+    const updated = await this.lifecycle.transition(jobId, {
+      to: 'rejected',
+      actor: 'human',
+      reasonCode: 'rejected_by_human',
+      note: reason.trim(),
+      expectedStatus: job.status as JobStatus,
+    });
+    this.running.abort(jobId);
+    return this.queries.respond(updated);
+  }
+}

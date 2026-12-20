@@ -1,0 +1,722 @@
+{
+  "id": "cb02e3bc-bfa5-4a09-a6c1-4f119e2e5fd3",
+  "prevId": "10f7fda8-583b-426b-8a93-a40c7e0ab955",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.factory_artifacts": {
+      "name": "factory_artifacts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round_id": {
+          "name": "round_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "factory_artifacts_job_idx": {
+          "name": "factory_artifacts_job_idx",
+          "columns": [
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "factory_artifacts_job_id_factory_jobs_id_fk": {
+          "name": "factory_artifacts_job_id_factory_jobs_id_fk",
+          "tableFrom": "factory_artifacts",
+          "tableTo": "factory_jobs",
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "factory_artifacts_round_id_factory_rounds_id_fk": {
+          "name": "factory_artifacts_round_id_factory_rounds_id_fk",
+          "tableFrom": "factory_artifacts",
+          "tableTo": "factory_rounds",
+          "columnsFrom": ["round_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_artifacts_kind_check": {
+          "name": "factory_artifacts_kind_check",
+          "value": "\"factory_artifacts\".\"kind\" in ('checks')"
+        },
+        "factory_artifacts_verdict_check": {
+          "name": "factory_artifacts_verdict_check",
+          "value": "\"factory_artifacts\".\"verdict\" is null or \"factory_artifacts\".\"verdict\" in ('pass', 'fail', 'error')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.factory_job_events": {
+      "name": "factory_job_events",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_status": {
+          "name": "from_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_status": {
+          "name": "to_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "wait_reason": {
+          "name": "wait_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor": {
+          "name": "actor",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "factory_job_events_job_idx": {
+          "name": "factory_job_events_job_idx",
+          "columns": [
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "factory_job_events_job_id_factory_jobs_id_fk": {
+          "name": "factory_job_events_job_id_factory_jobs_id_fk",
+          "tableFrom": "factory_job_events",
+          "tableTo": "factory_jobs",
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_job_events_from_status_check": {
+          "name": "factory_job_events_from_status_check",
+          "value": "\"factory_job_events\".\"from_status\" is null or \"factory_job_events\".\"from_status\" in ('queued', 'intake', 'needs_info', 'spec', 'build', 'gate', 'review', 'approve', 'awaiting_merge', 'needs_human', 'merged', 'closed', 'rejected', 'failed', 'paused')"
+        },
+        "factory_job_events_to_status_check": {
+          "name": "factory_job_events_to_status_check",
+          "value": "\"factory_job_events\".\"to_status\" in ('queued', 'intake', 'needs_info', 'spec', 'build', 'gate', 'review', 'approve', 'awaiting_merge', 'needs_human', 'merged', 'closed', 'rejected', 'failed', 'paused')"
+        },
+        "factory_job_events_wait_reason_check": {
+          "name": "factory_job_events_wait_reason_check",
+          "value": "\"factory_job_events\".\"wait_reason\" is null or \"factory_job_events\".\"wait_reason\" in ('waiting_for_slot', 'waiting_for_gate_slot', 'provider_rate_limited', 'provider_unavailable', 'budget_reached', 'awaiting_author', 'awaiting_merge', 'round_limit', 'project_not_public', 'paused_by_human')"
+        },
+        "factory_job_events_actor_check": {
+          "name": "factory_job_events_actor_check",
+          "value": "\"factory_job_events\".\"actor\" in ('human', 'system', 'intake', 'spec_writer', 'builder', 'reviewer_code', 'reviewer_security', 'reviewer_ux', 'reviewer_ui', 'approver')"
+        },
+        "factory_job_events_reason_code_check": {
+          "name": "factory_job_events_reason_code_check",
+          "value": "length(trim(\"factory_job_events\".\"reason_code\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.factory_jobs": {
+      "name": "factory_jobs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_number": {
+          "name": "issue_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "issue_title": {
+          "name": "issue_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "wait_reason": {
+          "name": "wait_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "risk": {
+          "name": "risk",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "surfaces": {
+          "name": "surfaces",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "branch": {
+          "name": "branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "worktree_path": {
+          "name": "worktree_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pr_number": {
+          "name": "pr_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "settings_snapshot": {
+          "name": "settings_snapshot",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disk_usage_bytes": {
+          "name": "disk_usage_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "factory_jobs_project_idx": {
+          "name": "factory_jobs_project_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "factory_jobs_one_active_per_issue_key": {
+          "name": "factory_jobs_one_active_per_issue_key",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "issue_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"factory_jobs\".\"status\" not in ('merged', 'closed', 'rejected', 'failed')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_jobs_status_check": {
+          "name": "factory_jobs_status_check",
+          "value": "\"factory_jobs\".\"status\" in ('queued', 'intake', 'needs_info', 'spec', 'build', 'gate', 'review', 'approve', 'awaiting_merge', 'needs_human', 'merged', 'closed', 'rejected', 'failed', 'paused')"
+        },
+        "factory_jobs_wait_reason_check": {
+          "name": "factory_jobs_wait_reason_check",
+          "value": "\"factory_jobs\".\"wait_reason\" is null or \"factory_jobs\".\"wait_reason\" in ('waiting_for_slot', 'waiting_for_gate_slot', 'provider_rate_limited', 'provider_unavailable', 'budget_reached', 'awaiting_author', 'awaiting_merge', 'round_limit', 'project_not_public', 'paused_by_human')"
+        },
+        "factory_jobs_wait_reason_required_check": {
+          "name": "factory_jobs_wait_reason_required_check",
+          "value": "\"factory_jobs\".\"status\" not in ('queued', 'needs_info', 'awaiting_merge', 'needs_human', 'paused') or \"factory_jobs\".\"wait_reason\" is not null"
+        },
+        "factory_jobs_terminal_wait_reason_check": {
+          "name": "factory_jobs_terminal_wait_reason_check",
+          "value": "\"factory_jobs\".\"status\" not in ('merged', 'closed', 'rejected', 'failed') or \"factory_jobs\".\"wait_reason\" is null"
+        },
+        "factory_jobs_risk_check": {
+          "name": "factory_jobs_risk_check",
+          "value": "\"factory_jobs\".\"risk\" is null or \"factory_jobs\".\"risk\" in ('low', 'medium', 'high')"
+        },
+        "factory_jobs_issue_number_check": {
+          "name": "factory_jobs_issue_number_check",
+          "value": "\"factory_jobs\".\"issue_number\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.factory_project_settings": {
+      "name": "factory_project_settings",
+      "schema": "",
+      "columns": {
+        "assistant_project_id": {
+          "name": "assistant_project_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "concurrency": {
+          "name": "concurrency",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "checks_command": {
+          "name": "checks_command",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "check_timeout_seconds": {
+          "name": "check_timeout_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 900
+        },
+        "check_environment": {
+          "name": "check_environment",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "protected_paths": {
+          "name": "protected_paths",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "worktree_retention_hours": {
+          "name": "worktree_retention_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 24
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "factory_project_settings_project_fk": {
+          "name": "factory_project_settings_project_fk",
+          "tableFrom": "factory_project_settings",
+          "tableTo": "factory_projects",
+          "columnsFrom": ["assistant_project_id"],
+          "columnsTo": ["assistant_project_id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_project_settings_concurrency_check": {
+          "name": "factory_project_settings_concurrency_check",
+          "value": "\"factory_project_settings\".\"concurrency\" between 1 and 16"
+        },
+        "factory_project_settings_timeout_check": {
+          "name": "factory_project_settings_timeout_check",
+          "value": "\"factory_project_settings\".\"check_timeout_seconds\" between 10 and 7200"
+        },
+        "factory_project_settings_retention_check": {
+          "name": "factory_project_settings_retention_check",
+          "value": "\"factory_project_settings\".\"worktree_retention_hours\" between 0 and 720"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.factory_projects": {
+      "name": "factory_projects",
+      "schema": "",
+      "columns": {
+        "assistant_project_id": {
+          "name": "assistant_project_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "host_id": {
+          "name": "host_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "repo": {
+          "name": "repo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "base_branch": {
+          "name": "base_branch",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'factory'"
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_projects_owner_check": {
+          "name": "factory_projects_owner_check",
+          "value": "length(trim(\"factory_projects\".\"owner\")) > 0"
+        },
+        "factory_projects_repo_check": {
+          "name": "factory_projects_repo_check",
+          "value": "length(trim(\"factory_projects\".\"repo\")) > 0"
+        },
+        "factory_projects_branch_check": {
+          "name": "factory_projects_branch_check",
+          "value": "length(trim(\"factory_projects\".\"base_branch\")) > 0"
+        },
+        "factory_projects_label_check": {
+          "name": "factory_projects_label_check",
+          "value": "length(trim(\"factory_projects\".\"label\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.factory_rounds": {
+      "name": "factory_rounds",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "round_number": {
+          "name": "round_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "gate_result": {
+          "name": "gate_result",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "factory_rounds_job_round_key": {
+          "name": "factory_rounds_job_round_key",
+          "columns": [
+            {
+              "expression": "job_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "round_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "factory_rounds_job_id_factory_jobs_id_fk": {
+          "name": "factory_rounds_job_id_factory_jobs_id_fk",
+          "tableFrom": "factory_rounds",
+          "tableTo": "factory_jobs",
+          "columnsFrom": ["job_id"],
+          "columnsTo": ["id"],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "factory_rounds_gate_result_check": {
+          "name": "factory_rounds_gate_result_check",
+          "value": "\"factory_rounds\".\"gate_result\" is null or \"factory_rounds\".\"gate_result\" in ('pass', 'fail', 'error')"
+        },
+        "factory_rounds_round_number_check": {
+          "name": "factory_rounds_round_number_check",
+          "value": "\"factory_rounds\".\"round_number\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

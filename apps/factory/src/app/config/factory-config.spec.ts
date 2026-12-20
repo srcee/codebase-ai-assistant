@@ -81,4 +81,20 @@ describe('loadFactoryConfig', () => {
       FactoryConfigError,
     );
   });
+
+  it('defaults to two jobs and one gate at a time', () => {
+    const config = loadFactoryConfig({});
+
+    expect(config.maxConcurrentJobs).toBe(2);
+    expect(config.maxConcurrentGates).toBe(1);
+  });
+
+  it('rejects a job or gate limit below one', () => {
+    expect(() =>
+      loadFactoryConfig({ FACTORY_MAX_CONCURRENT_JOBS: '0' }),
+    ).toThrow(FactoryConfigError);
+    expect(() =>
+      loadFactoryConfig({ FACTORY_MAX_CONCURRENT_GATES: '0' }),
+    ).toThrow(FactoryConfigError);
+  });
 });

@@ -7,6 +7,11 @@ export interface FactoryIssue {
   updatedAt: string;
 }
 
+export interface FactoryIssueDetail extends FactoryIssue {
+  open: boolean;
+  pullRequest: boolean;
+}
+
 export interface AssistantPublicProject {
   id: string;
   name: string;

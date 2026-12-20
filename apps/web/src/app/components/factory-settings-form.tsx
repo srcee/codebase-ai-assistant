@@ -1,0 +1,249 @@
+import {
+  Alert,
+  Badge,
+  Button,
+  Code,
+  Group,
+  NumberInput,
+  Stack,
+  Text,
+  Textarea,
+  Title,
+} from '@mantine/core';
+import { IconAlertCircle } from '@tabler/icons-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import {
+  type FactoryVerifyResult,
+  getFactorySettings,
+  saveFactorySettings,
+  verifyFactoryProject,
+} from '../api/factory';
+import { errorMessage } from '../api/http';
+import { formatDuration } from '../utils/format-duration';
+import {
+  environmentToText,
+  parseEnvironmentText,
+  parsePathsText,
+  pathsToText,
+} from '../utils/factory-settings-text';
+
+interface FactorySettingsFormProps {
+  projectId: string;
+}
+
+const toNumber = (value: string | number, fallback: number): number =>
+  typeof value === 'number' ? value : Number(value) || fallback;
+
+export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
+  const [loaded, setLoaded] = useState(false);
+  const [concurrency, setConcurrency] = useState(1);
+  const [checksCommand, setChecksCommand] = useState('');
+  const [timeoutSeconds, setTimeoutSeconds] = useState(900);
+  const [retentionHours, setRetentionHours] = useState(24);
+  const [environment, setEnvironment] = useState('');
+  const [protectedPaths, setProtectedPaths] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [verification, setVerification] = useState<FactoryVerifyResult | null>(
+    null,
+  );
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getFactorySettings(projectId)
+      .then((settings) => {
+        if (cancelled) return;
+        setConcurrency(settings.concurrency);
+        setChecksCommand(settings.checksCommand);
+        setTimeoutSeconds(settings.checkTimeoutSeconds);
+        setRetentionHours(settings.worktreeRetentionHours);
+        setEnvironment(environmentToText(settings.checkEnvironment));
+        setProtectedPaths(pathsToText(settings.protectedPaths));
+        setSaved(true);
+        setLoaded(true);
+      })
+      .catch((caught: unknown) => {
+        if (!cancelled) setError(errorMessage(caught));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = parseEnvironmentText(environment);
+    if (!parsed.ok) {
+      setError(
+        `Check environment line ${parsed.line} must look like NAME=value.`,
+      );
+      return;
+    }
+    setSaving(true);
+    try {
+      await saveFactorySettings(projectId, {
+        concurrency,
+        checksCommand,
+        checkTimeoutSeconds: timeoutSeconds,
+        checkEnvironment: parsed.value,
+        protectedPaths: parsePathsText(protectedPaths),
+        worktreeRetentionHours: retentionHours,
+      });
+      setSaved(true);
+      setJustSaved(true);
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const verify = async () => {
+    setVerifying(true);
+    setVerification(null);
+    try {
+      setVerification(await verifyFactoryProject(projectId));
+      setError(null);
+    } catch (caught) {
+      setError(errorMessage(caught));
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  if (!loaded && !error) return <Text size="sm">Loading settings…</Text>;
+
+  return (
+    <section aria-label="Factory project settings">
+      <Title order={3} size="h5" mb="xs">
+        Checks and limits
+      </Title>
+      {error && (
+        <Alert color="yellow" icon={<IconAlertCircle />} mb="sm">
+          {error}
+        </Alert>
+      )}
+      <form
+        aria-label="Factory project settings form"
+        onSubmit={(event) => void save(event)}
+      >
+        <Stack gap="sm">
+          <Textarea
+            label="Checks command"
+            description="Runs in each job's worktree. Include installing dependencies, for example npm ci && npm run check."
+            autosize
+            minRows={2}
+            maxLength={2000}
+            value={checksCommand}
+            onChange={(event) => {
+              setChecksCommand(event.currentTarget.value);
+              setSaved(false);
+            }}
+          />
+          <Group grow align="flex-start">
+            <NumberInput
+              label="Check timeout (seconds)"
+              min={10}
+              max={7200}
+              allowDecimal={false}
+              value={timeoutSeconds}
+              onChange={(value) => {
+                setTimeoutSeconds(toNumber(value, 900));
+                setSaved(false);
+              }}
+            />
+            <NumberInput
+              label="Concurrent jobs"
+              description="Jobs of this project that run at once."
+              min={1}
+              max={16}
+              allowDecimal={false}
+              value={concurrency}
+              onChange={(value) => {
+                setConcurrency(toNumber(value, 1));
+                setSaved(false);
+              }}
+            />
+            <NumberInput
+              label="Worktree retention (hours)"
+              description="0 removes a worktree as soon as its job ends."
+              min={0}
+              max={720}
+              allowDecimal={false}
+              value={retentionHours}
+              onChange={(value) => {
+                setRetentionHours(toNumber(value, 24));
+                setSaved(false);
+              }}
+            />
+          </Group>
+          <Textarea
+            label="Check environment"
+            // eslint-disable-next-line no-template-curly-in-string -- the factory fills this placeholder
+            description="One NAME=value per line. Use ${FACTORY_JOB_SLOT} to keep parallel jobs apart, for example PORT=4300+${FACTORY_JOB_SLOT}."
+            autosize
+            minRows={2}
+            value={environment}
+            onChange={(event) => {
+              setEnvironment(event.currentTarget.value);
+              setSaved(false);
+            }}
+          />
+          <Textarea
+            label="Protected paths"
+            description="One glob per line. A job that changes a matching file fails the gate."
+            autosize
+            minRows={2}
+            value={protectedPaths}
+            onChange={(event) => {
+              setProtectedPaths(event.currentTarget.value);
+              setSaved(false);
+            }}
+          />
+          <Group>
+            <Button type="submit" loading={saving}>
+              Save settings
+            </Button>
+            <Button
+              variant="default"
+              loading={verifying}
+              disabled={!saved || checksCommand.trim() === ''}
+              onClick={() => void verify()}
+            >
+              Verify
+            </Button>
+            {saved && justSaved && (
+              <Badge color="green" variant="light">
+                Saved
+              </Badge>
+            )}
+          </Group>
+        </Stack>
+      </form>
+      {verification && (
+        <Alert
+          mt="sm"
+          role="status"
+          color={verification.result === 'pass' ? 'green' : 'red'}
+          title={`Verify ${verification.result === 'pass' ? 'passed' : verification.result === 'fail' ? 'failed' : 'could not run'} on ${verification.baseBranch}`}
+        >
+          <Text size="sm">
+            Exit code {verification.exitCode ?? 'none'} in{' '}
+            {formatDuration(verification.durationMs)}
+            {verification.timedOut ? ' (timed out)' : ''}
+            {verification.truncated ? ' (output truncated)' : ''}
+          </Text>
+          {verification.output && (
+            <Code block mt="xs" style={{ maxHeight: 320, overflow: 'auto' }}>
+              {verification.output}
+            </Code>
+          )}
+        </Alert>
+      )}
+    </section>
+  );
+}

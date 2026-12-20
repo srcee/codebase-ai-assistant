@@ -164,12 +164,16 @@ services:
       EXTERNAL_DISCLOSURE_ENABLED: ${EXTERNAL_DISCLOSURE_ENABLED:-false}
       FACTORY_GITHUB_HOSTS: ${FACTORY_GITHUB_HOSTS:-}
       FACTORY_HTTP_TIMEOUT_MS: ${FACTORY_HTTP_TIMEOUT_MS:-15000}
+      FACTORY_MAX_CONCURRENT_JOBS: ${FACTORY_MAX_CONCURRENT_JOBS:-2}
+      FACTORY_MAX_CONCURRENT_GATES: ${FACTORY_MAX_CONCURRENT_GATES:-1}
+      FACTORY_WORK_DIR: /work
       GITHUB_COM_TOKEN: ${GITHUB_COM_TOKEN:-}
       GITHUB_TOOLS_SAP_TOKEN: ${GITHUB_TOOLS_SAP_TOKEN:-}
       FACTORY_DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD}@db:5432/factory
     volumes:
       - api-token:/run/api-token:ro
       - factory-token:/run/factory-token
+      - factory-work:/work
     depends_on:
       factory-migrate:
         condition: service_completed_successfully
@@ -190,3 +194,4 @@ volumes:
   app-data:
   api-token:
   factory-token:
+  factory-work:

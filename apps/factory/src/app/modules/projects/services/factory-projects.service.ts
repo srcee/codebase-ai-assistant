@@ -16,10 +16,19 @@ import { factoryProjects } from '../../../database/schema/factory-projects/table
 import { FactoryDatabaseService } from '../../database/database.service';
 import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
 import { GitHubClient } from '../types/github-client';
+import { FactoryProjectNotLinkedError } from '../errors/factory-project-not-linked.error';
 import { FactoryProjectNotPublicError } from '../errors/factory-project-not-public.error';
 import { FactoryUnavailableError } from '../errors/factory-unavailable.error';
 import { AssistantProjectsService } from './assistant-projects.service';
 import type { LinkFactoryProjectDto } from '../dto/link-factory-project.dto';
+import type { FactoryIssueDetail } from '../types/factory-project';
+
+export type FactoryProjectLink = typeof factoryProjects.$inferSelect;
+
+export interface LinkedFactoryProject {
+  link: FactoryProjectLink;
+  host: FactoryGitHubHost;
+}
 
 @Injectable()
 export class FactoryProjectsService {
@@ -173,6 +182,50 @@ export class FactoryProjectsService {
       );
       throw new FactoryUnavailableError();
     }
+  }
+
+  async issue(
+    { link, host }: LinkedFactoryProject,
+    issueNumber: number,
+  ): Promise<FactoryIssueDetail | null> {
+    try {
+      return await this.github.getIssue(
+        host,
+        link.owner,
+        link.repo,
+        issueNumber,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Issue lookup unavailable project=${link.assistantProjectId} reason=${error instanceof FactoryEgressError ? error.reason : 'error'}`,
+      );
+      throw new FactoryUnavailableError();
+    }
+  }
+
+  /** Throws when the project is not listed as public right now. */
+  async requirePublic(projectId: string): Promise<void> {
+    await this.publicProject(projectId);
+  }
+
+  /** Checks the project is public now, then returns its enabled link and usable host. */
+  async requireLinkedProject(projectId: string): Promise<LinkedFactoryProject> {
+    await this.publicProject(projectId);
+    const resolved = await this.linkedProject(projectId);
+    if (!resolved) throw new FactoryProjectNotLinkedError();
+    this.assertHost(resolved.host);
+    return resolved;
+  }
+
+  /** No privacy check: callers that already verified the public scope (the scheduler) use this. */
+  async linkedProject(projectId: string): Promise<LinkedFactoryProject | null> {
+    const link = await this.findLink(projectId);
+    if (!link || !link.enabled) return null;
+    const host = this.config.githubHosts.find(
+      (candidate) => candidate.id === link.hostId,
+    );
+    if (!host) return null;
+    return { link, host };
   }
 
   private async publicProject(projectId: string) {

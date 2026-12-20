@@ -8,6 +8,20 @@
       "when": 1797683100044,
       "tag": "0000_parched_sunset_bain",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797781934477,
+      "tag": "0001_factory_jobs_and_gate",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797791842043,
+      "tag": "0002_factory_job_events_append_only",
+      "breakpoints": true
     }
   ]
 }

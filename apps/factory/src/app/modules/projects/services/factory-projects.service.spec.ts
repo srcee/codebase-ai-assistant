@@ -7,10 +7,14 @@ import { FactoryProjectNotPublicError } from '../errors/factory-project-not-publ
 import { AssistantProjectsService } from './assistant-projects.service';
 import { FactoryProjectsService } from './factory-projects.service';
 import { GitHubClient } from '../types/github-client';
-import type { FactoryIssue } from '../types/factory-project';
+import type {
+  FactoryIssue,
+  FactoryIssueDetail,
+} from '../types/factory-project';
 
 class NoopGitHubClient extends GitHubClient {
   repositoryReadable = jest.fn(async () => true);
+  getIssue = jest.fn(async (): Promise<FactoryIssueDetail | null> => null);
   listOpenIssues = jest.fn(async (): Promise<FactoryIssue[]> => []);
 }
 
