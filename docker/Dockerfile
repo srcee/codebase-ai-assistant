@@ -56,9 +56,14 @@ CMD ["node", "main.js"]
 FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production RUNNER_WORK_ROOT=/work
+# Codex 0.46.0 is the last line that accepts the chat wire API; newer ones only speak the responses API.
+ARG CLAUDE_CODE_VERSION=2.1.353
+ARG CODEX_VERSION=0.46.0
 RUN apt-get update \
   && apt-get install -y --no-install-recommends git ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install -g --no-audit --no-fund @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION} \
+  && npm cache clean --force
 COPY --from=build /workspace/dist/apps/runner/main.js ./main.js
 COPY --from=build /workspace/dist/apps/mcp/main.js /opt/mcp/main.js
 RUN mkdir -p /work /run/runner && chown node:node /work /run/runner && chmod 700 /run/runner

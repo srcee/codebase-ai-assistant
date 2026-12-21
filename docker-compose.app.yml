@@ -211,6 +211,9 @@ services:
       FACTORY_PORT: '3100'
       FACTORY_RUNNER: container
       FACTORY_RUNNER_SOCKET: /run/runner/runner.sock
+      FACTORY_WEB_URL: ${FACTORY_WEB_URL:-}
+      FACTORY_GIT_AUTHOR_NAME: ${FACTORY_GIT_AUTHOR_NAME:-}
+      FACTORY_GIT_AUTHOR_EMAIL: ${FACTORY_GIT_AUTHOR_EMAIL:-}
       FACTORY_TOKEN_FILE: /run/factory-token/factory-token.secret
       ASSISTANT_API_TOKEN_FILE: /run/factory-api-token/factory-api-token.secret
       ASSISTANT_API_URL: http://127.0.0.1:3000

@@ -39,6 +39,8 @@ import { BuildLoopService } from './build-loop.service';
 import { PullRequestService } from './pull-request.service';
 
 describeWithFactoryDatabase('BuildLoopService', 'loop', (database) => {
+  // Every test clones, rebases, and pushes through real git, which is slow while all projects run their tests at once.
+  jest.setTimeout(240_000);
   let root: string;
   let remote: TestRemote;
   const projectId = faker.string.uuid();

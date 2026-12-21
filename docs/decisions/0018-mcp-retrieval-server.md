@@ -47,6 +47,10 @@ The chat in Stage 9 answers with the local chat model. Developers also use codin
 - **Endpoint that returns the built Ollama prompt.** Adds a system prompt written for a small local model and nothing the structured evidence lacks.
 - **MCP inside the API (Streamable HTTP at `/mcp`).** No extra process, but adds the MCP SDK and a second protocol surface to the API, and every client must be configured with the bearer token. Revisit if a client without stdio support is needed.
 
+## Software factory (Stage 4)
+
+The factory starts this server for its coding agents. Instead of the main API token, the agent's `CAA_API_TOKEN_FILE` holds a retrieval token from `POST /retrieve/tokens`: limited to the job's project and the read-only retrieval routes, short-lived, and revoked when the run ends. The server is unchanged; a revoked or expired token simply answers `401`.
+
 ## Consequences
 
 - The Stage 9 answer checks (citation validation, abstention, the term-coverage gate) do not apply to answers written by an external agent. The agent gets evidence with locations and is responsible for its own citations.
