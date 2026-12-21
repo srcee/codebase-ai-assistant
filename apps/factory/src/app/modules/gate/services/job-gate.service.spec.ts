@@ -22,6 +22,7 @@ import { JobsQueryService } from '../../jobs/services/jobs-query.service';
 import { RunningWorkRegistry } from '../../jobs/services/running-work-registry.service';
 import { FactoryProjectNotPublicError } from '../../projects/errors/factory-project-not-public.error';
 import type { FactoryProjectsService } from '../../projects/services/factory-projects.service';
+import { HostRunnerAdapter } from '../../runner/adapters/host/host-runner.adapter';
 import { GitService } from '../../workspace/services/git.service';
 import { ProjectLockService } from '../../workspace/services/project-lock.service';
 import { WorktreeService } from '../../workspace/services/worktree.service';
@@ -78,7 +79,7 @@ describeWithFactoryDatabase('JobGateService', 'jobgate', (database) => {
       lifecycle,
       running,
       new GateSlotService(config),
-      new GateService(config),
+      new GateService(config, new HostRunnerAdapter()),
       worktrees,
     );
     return { gate, worktrees, running, lifecycle, projects };

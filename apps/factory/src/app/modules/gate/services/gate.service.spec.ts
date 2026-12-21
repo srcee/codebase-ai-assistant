@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { faker } from '@codebase-ai/shared-testing';
 import { loadFactoryConfig } from '../../../config/factory-config';
 import { makeTempDir, removeDir } from '../../../../testing/git-fixtures';
+import { HostRunnerAdapter } from '../../runner/adapters/host/host-runner.adapter';
 import { GateSlotService } from './gate-slot.service';
 import { GateService, type GateRunInput } from './gate.service';
 
@@ -22,7 +23,7 @@ describe('GateService', () => {
   const originalEnv = { ...process.env };
 
   const service = (env: Record<string, string> = {}) =>
-    new GateService(loadFactoryConfig(env));
+    new GateService(loadFactoryConfig(env), new HostRunnerAdapter());
   const run = (
     gate: GateService,
     command: string,
