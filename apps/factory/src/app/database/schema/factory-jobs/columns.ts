@@ -1,6 +1,13 @@
 import type { BuildExtraConfigColumns } from 'drizzle-orm';
 import { bigint, integer, jsonb, text, timestamp } from 'drizzle-orm/pg-core';
 import { createdAt, id } from '../shared/columns';
+import type { AgentRole } from '../shared/values';
+
+export interface RoleSnapshot {
+  connectionId: string | null;
+  model: string | null;
+  promptVersion: string;
+}
 
 export interface JobSettingsSnapshot {
   concurrency: number;
@@ -9,6 +16,12 @@ export interface JobSettingsSnapshot {
   checkEnvironment: Record<string, string>;
   protectedPaths: string[];
   worktreeRetentionHours: number;
+  defaultConnectionId?: string | null;
+  defaultModel?: string | null;
+  budgetUsd?: number | null;
+  autoStart?: boolean;
+  /** The connection, model, and prompt version each role had when the job started. */
+  roles?: Record<AgentRole, RoleSnapshot>;
 }
 
 export const columns = {
@@ -31,6 +44,7 @@ export const columns = {
     .defaultNow()
     .$onUpdate(() => new Date()),
   startedAt: timestamp('started_at', { withTimezone: true }),
+  runRequestedAt: timestamp('run_requested_at', { withTimezone: true }),
   finishedAt: timestamp('finished_at', { withTimezone: true }),
 };
 

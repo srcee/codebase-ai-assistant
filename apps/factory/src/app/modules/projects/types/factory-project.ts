@@ -10,6 +10,7 @@ export interface FactoryIssue {
 export interface FactoryIssueDetail extends FactoryIssue {
   open: boolean;
   pullRequest: boolean;
+  body?: string;
 }
 
 export interface AssistantPublicProject {

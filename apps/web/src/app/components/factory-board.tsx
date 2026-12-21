@@ -4,6 +4,7 @@ import {
   type FactoryIssue,
   type FactoryJob,
   createFactoryJob,
+  runFactoryJob,
 } from '../api/factory';
 import { errorMessage } from '../api/http';
 import {
@@ -44,6 +45,15 @@ export function FactoryBoard({
   const queue = async (issueNumber: number) => {
     try {
       await createFactoryJob(projectId, issueNumber);
+      await onChanged();
+    } catch (caught) {
+      onError(errorMessage(caught));
+    }
+  };
+
+  const run = async (jobId: string) => {
+    try {
+      await runFactoryJob(jobId);
       await onChanged();
     } catch (caught) {
       onError(errorMessage(caught));
@@ -95,6 +105,7 @@ export function FactoryBoard({
               job={job}
               now={now}
               onOpen={() => onOpenJob(job.id)}
+              onRun={() => void run(job.id)}
               onReject={() => setRejecting(job)}
               onDragStart={startDrag({ kind: 'job', job })}
               onDragEnd={endDrag}

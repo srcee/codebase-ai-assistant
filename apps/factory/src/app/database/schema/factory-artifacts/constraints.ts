@@ -1,6 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { check } from 'drizzle-orm/pg-core';
-import { ARTIFACT_KINDS, GATE_RESULTS, quoteList } from '../shared/values';
+import {
+  ARTIFACT_KINDS,
+  GATE_RESULTS,
+  INTAKE_VERDICTS,
+  quoteList,
+} from '../shared/values';
 import type { Columns } from './columns';
 
 export const constraints = (table: Columns) => [
@@ -10,6 +15,6 @@ export const constraints = (table: Columns) => [
   ),
   check(
     'factory_artifacts_verdict_check',
-    sql`${table.verdict} is null or ${table.verdict} in (${sql.raw(quoteList(GATE_RESULTS))})`,
+    sql`${table.verdict} is null or ${table.verdict} in (${sql.raw(quoteList([...GATE_RESULTS, ...INTAKE_VERDICTS]))})`,
   ),
 ];

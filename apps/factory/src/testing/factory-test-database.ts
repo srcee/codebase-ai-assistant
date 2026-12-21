@@ -57,7 +57,7 @@ async function prepare(
     service,
     clear: async () => {
       await pool.query(
-        'truncate factory_artifacts, factory_rounds, factory_job_events, factory_jobs, factory_project_settings, factory_projects cascade',
+        'truncate factory_usage, factory_role_models, factory_artifacts, factory_rounds, factory_job_events, factory_jobs, factory_project_settings, factory_projects cascade',
       );
     },
   };

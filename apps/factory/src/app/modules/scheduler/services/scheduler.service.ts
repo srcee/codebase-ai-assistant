@@ -5,6 +5,7 @@ import {
   Logger,
   type OnModuleDestroy,
   type OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import {
   FACTORY_CONFIG,
@@ -12,14 +13,13 @@ import {
 } from '../../../config/factory-config';
 import { FactoryDatabaseService } from '../../database/database.service';
 import { JobGateService } from '../../gate/services/job-gate.service';
-import { IllegalJobTransitionError } from '../../jobs/errors/illegal-job-transition.error';
-import { JobStateConflictError } from '../../jobs/errors/job-state-conflict.error';
 import { JobLifecycleService } from '../../jobs/services/job-lifecycle.service';
 import { JobWorktreeStore } from '../../jobs/services/job-worktree-store.service';
 import { JobsQueryService } from '../../jobs/services/jobs-query.service';
 import { RunningWorkRegistry } from '../../jobs/services/running-work-registry.service';
 import type { JobRow } from '../../jobs/types/job-rows';
 import { interleaveByProject } from '../../jobs/utils/interleave-by-project';
+import { isStaleJobError } from '../../jobs/utils/is-stale-job-error';
 import { isSlotHolding } from '../../jobs/utils/job-transitions';
 import { AssistantProjectsService } from '../../projects/services/assistant-projects.service';
 import { FactoryProjectsService } from '../../projects/services/factory-projects.service';
@@ -27,14 +27,14 @@ import { ProjectSettingsService } from '../../settings/services/project-settings
 import { WorktreeService } from '../../workspace/services/worktree.service';
 import { jobBranchName } from '../../workspace/utils/branch-name';
 import { remoteUrlFor } from '../../workspace/utils/remote-url';
-import type { JobStatus } from '../../../database/schema/shared/values';
+import type {
+  JobStatus,
+  WaitReason,
+} from '../../../database/schema/shared/values';
+import { AgentPipelineService } from './agent-pipeline.service';
 
 const HOUR_MS = 3_600_000;
 const DEFAULT_RETENTION_HOURS = 24;
-
-const isStale = (error: unknown): boolean =>
-  error instanceof JobStateConflictError ||
-  error instanceof IllegalJobTransitionError;
 
 /**
  * Polls the job table: enforces privacy, starts queued jobs within the project and machine limits,
@@ -61,6 +61,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly running: RunningWorkRegistry,
     private readonly worktrees: WorktreeService,
     private readonly jobGate: JobGateService,
+    @Optional() private readonly pipeline?: AgentPipelineService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -102,6 +103,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     while (this.inFlight.size > 0) {
       await Promise.allSettled([...this.inFlight]);
     }
+    await this.pipeline?.whenIdle();
     await this.jobGate.whenIdle();
   }
 
@@ -118,6 +120,9 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     await this.closeUnlinked();
     const jobs = await this.enforcePrivacy(publicIds);
     await this.startQueued(jobs.filter((job) => publicIds.has(job.projectId)));
+    await this.pipeline?.resumeWork(
+      jobs.filter((job) => publicIds.has(job.projectId)),
+    );
     await this.jobGate.dispatchPending();
     await this.removeExpiredWorktrees();
   }
@@ -197,16 +202,31 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       machine += 1;
       perProject.set(job.projectId, (perProject.get(job.projectId) ?? 0) + 1);
     }
-    const limits = new Map<string, number>();
+    const limits = new Map<
+      string,
+      { concurrency: number; autoStart: boolean }
+    >();
     for (const job of interleaveByProject(queued)) {
       if (this.starting.has(job.id)) continue;
       if (!limits.has(job.projectId)) {
-        limits.set(
-          job.projectId,
-          (await this.settings.effective(job.projectId)).concurrency,
-        );
+        const settings = await this.settings.effective(job.projectId);
+        limits.set(job.projectId, {
+          concurrency: settings.concurrency,
+          autoStart: settings.autoStart,
+        });
       }
-      const projectLimit = limits.get(job.projectId) as number;
+      const { concurrency: projectLimit, autoStart } = limits.get(
+        job.projectId,
+      ) as { concurrency: number; autoStart: boolean };
+      if (!autoStart && !job.runRequestedAt) {
+        await this.hold(
+          job,
+          'waiting for Run (autoStart is off)',
+          'awaiting_run',
+          'awaiting_run',
+        );
+        continue;
+      }
       const projectRunning = perProject.get(job.projectId) ?? 0;
       if (projectRunning >= projectLimit) {
         await this.hold(job, `project concurrency limit (${projectLimit})`);
@@ -224,11 +244,16 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Stays queued and records which limit holds the job, once per change. */
-  private async hold(job: JobRow, note: string): Promise<void> {
+  private async hold(
+    job: JobRow,
+    note: string,
+    reasonCode = 'held_by_limit',
+    waitReason: WaitReason = 'waiting_for_slot',
+  ): Promise<void> {
     await this.move(job, {
       to: 'queued',
-      waitReason: 'waiting_for_slot',
-      reasonCode: 'held_by_limit',
+      waitReason,
+      reasonCode,
       note,
     });
   }
@@ -260,7 +285,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const { link, host } = linked;
-    const snapshot = await this.settings.effective(job.projectId);
+    const settings = await this.settings.effective(job.projectId);
+    const snapshot = this.pipeline
+      ? {
+          ...settings,
+          roles: await this.pipeline.snapshotRoles(job.projectId, settings),
+        }
+      : settings;
     let worktreePath: string;
     let replaced: string[];
     const branch = jobBranchName(job.issueNumber, job.issueTitle);
@@ -291,7 +322,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       await this.lifecycle.transition(job.id, {
-        to: 'build',
+        to: this.pipeline ? 'intake' : 'build',
         actor: 'system',
         reasonCode: 'started',
         note: `branch ${branch}`,
@@ -309,8 +340,10 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.worktrees
         .removeWorktree(job.projectId, worktreePath)
         .catch(() => undefined);
-      if (!isStale(error)) throw error;
+      if (!isStaleJobError(error)) throw error;
+      return;
     }
+    this.pipeline?.launch(job.id);
   }
 
   /** A resumed job keeps its worktree, branch, and settings snapshot. */
@@ -319,9 +352,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     worktreePath: string,
     branch: string,
   ): Promise<void> {
+    let target: JobStatus;
     try {
+      target = await this.resumeStatus(job.id);
       await this.lifecycle.transition(job.id, {
-        to: 'build',
+        to: target,
         actor: 'system',
         reasonCode: 'continued',
         note: `branch ${branch}`,
@@ -333,8 +368,20 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         },
       });
     } catch (error) {
-      if (!isStale(error)) throw error;
+      if (!isStaleJobError(error)) throw error;
+      return;
     }
+    if (target !== 'build') this.pipeline?.launch(job.id);
+  }
+
+  /** Without the agents a resumed job goes straight to build; with them it continues at the step it was paused in. */
+  private async resumeStatus(jobId: string): Promise<JobStatus> {
+    if (!this.pipeline) return 'build';
+    const before = await this.queries.statusBeforePause(jobId);
+    if (before === 'spec') return 'spec';
+    return before === null || before === 'intake' || before === 'queued'
+      ? 'intake'
+      : 'build';
   }
 
   private async removeExpiredWorktrees(): Promise<void> {
@@ -364,7 +411,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     job: JobRow,
     change: {
       to: JobStatus;
-      waitReason?: 'waiting_for_slot' | 'project_not_public';
+      waitReason?: WaitReason;
       reasonCode: string;
       note?: string;
     },
@@ -377,7 +424,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       });
     } catch (error) {
       // A human or another tick moved the job first; the next tick re-reads it.
-      if (!isStale(error)) throw error;
+      if (!isStaleJobError(error)) throw error;
     }
   }
 }

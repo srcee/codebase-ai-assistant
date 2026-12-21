@@ -143,6 +143,122 @@ describe('GitHubRestAdapter', () => {
       adapter.listOpenIssues(host, 'owner', 'repo', 'factory'),
     ).rejects.toMatchObject({ reason: 'invalid-response' });
   });
+
+  describe('label actor', () => {
+    const labeled = (label: string, login: string | null) => ({
+      event: 'labeled',
+      label: { name: label },
+      actor: login ? { login } : null,
+    });
+
+    it('returns who added the label last, ignoring other labels and events', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify([
+              labeled('factory', 'first'),
+              labeled('other', 'someone'),
+              { event: 'commented' },
+              labeled('factory', 'second'),
+            ]),
+            { status: 200 },
+          ),
+        );
+
+      await expect(
+        adapter.getLabelActor(host, 'owner', 'repo', 7, 'factory'),
+      ).resolves.toBe('second');
+      expect(String(fetch.mock.calls[0][0])).toContain(
+        '/repos/owner/repo/issues/7/timeline?per_page=100&page=1',
+      );
+    });
+
+    it('returns null when the label was never added or has no actor', async () => {
+      const { adapter, host } = setup();
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(new Response('[]', { status: 200 }))
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify([labeled('factory', null)]), {
+            status: 200,
+          }),
+        );
+
+      await expect(
+        adapter.getLabelActor(host, 'owner', 'repo', 7, 'factory'),
+      ).resolves.toBeNull();
+      await expect(
+        adapter.getLabelActor(host, 'owner', 'repo', 7, 'factory'),
+      ).resolves.toBeNull();
+    });
+
+    it('reads every page, and refuses to answer when the timeline is too long to read', async () => {
+      const { adapter, host } = setup();
+      const filler = Array.from({ length: 100 }, () => ({
+        event: 'commented',
+      }));
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(filler), { status: 200 }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify([labeled('factory', 'late')]), {
+            status: 200,
+          }),
+        );
+
+      await expect(
+        adapter.getLabelActor(host, 'owner', 'repo', 7, 'factory'),
+      ).resolves.toBe('late');
+      expect(fetch).toHaveBeenCalledTimes(2);
+
+      fetch.mockImplementation(
+        async () => new Response(JSON.stringify(filler), { status: 200 }),
+      );
+      await expect(
+        adapter.getLabelActor(host, 'owner', 'repo', 7, 'factory'),
+      ).rejects.toMatchObject({ reason: 'invalid-response' });
+    });
+  });
+
+  describe('collaborator permission', () => {
+    it.each([
+      [{ permission: 'write', role_name: 'maintain' }, 'maintain'],
+      [{ permission: 'read', role_name: 'triage' }, 'triage'],
+      [{ permission: 'admin' }, 'admin'],
+      [{ permission: 'none' }, 'none'],
+      [{ role_name: 'custom-role' }, 'none'],
+    ])('maps %j to %s', async (wire, expected) => {
+      const { adapter, host } = setup();
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response(JSON.stringify(wire), { status: 200 }));
+
+      await expect(
+        adapter.getCollaboratorPermission(host, 'owner', 'repo', 'some user'),
+      ).resolves.toBe(expected);
+      expect(String(fetch.mock.calls[0][0])).toContain(
+        '/collaborators/some%20user/permission',
+      );
+    });
+
+    it('treats a non-collaborator as none and propagates other failures', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest.spyOn(global, 'fetch');
+      fetch.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+      await expect(
+        adapter.getCollaboratorPermission(host, 'owner', 'repo', 'visitor'),
+      ).resolves.toBe('none');
+
+      fetch.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+      await expect(
+        adapter.getCollaboratorPermission(host, 'owner', 'repo', 'visitor'),
+      ).rejects.toMatchObject({ reason: 'http', status: 500 });
+    });
+  });
 });
 
 function setup() {

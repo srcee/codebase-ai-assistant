@@ -80,4 +80,4 @@
 - Pushing branches and opening PRs.
 - A container per job. Parallel jobs share the factory container and are separated by worktree, non-root user, and environment; decision 0025 records stronger isolation (a container per job without giving the factory the Docker socket) as a later option.
 - Network isolation of the checks process. Decision 0025 records this as a known risk.
-- Isolation of the checks from the factory's secrets. The checks run as the factory's own user and can read what it can, including its tokens and database URL, so only trusted repositories may be linked. Gate isolation is a prerequisite of SF Stage 3.
+- Isolation of the checks from the factory's secrets. The checks run as the factory's own user and can read what it can, including its tokens and database URL, so only trusted repositories may be linked. Gate isolation is a prerequisite of SF Stage 4.

@@ -22,6 +22,10 @@ const hostSchema = z
     webUrl: z.url(),
     apiUrl: z.url(),
     tokenEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/),
+    allowedConnections: z
+      .array(z.string().regex(/^[a-z0-9-]{1,64}$/))
+      .max(100)
+      .optional(),
   })
   .superRefine((host, context) => {
     for (const key of ['webUrl', 'apiUrl'] as const) {
@@ -51,6 +55,61 @@ const defaultHosts = JSON.stringify([
     tokenEnv: 'GITHUB_TOOLS_SAP_TOKEN',
   },
 ]);
+
+const modelSchema = z.object({
+  id: z.string().regex(/^[a-zA-Z0-9_.:/-]{1,128}$/),
+  pricesPerMillion: z.object({
+    input: z.number().nonnegative(),
+    output: z.number().nonnegative(),
+    cacheRead: z.number().nonnegative(),
+    cacheWrite: z.number().nonnegative(),
+  }),
+  estimated: z.boolean(),
+});
+
+const connectionSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9-]{1,64}$/),
+    label: z.string().min(1).max(100),
+    protocol: z.enum(['anthropic-messages', 'openai-chat']),
+    baseUrl: z.url(),
+    auth: z.discriminatedUnion('type', [
+      z.object({ type: z.literal('none') }),
+      z.object({
+        type: z.enum(['bearer', 'x-api-key']),
+        keyEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,127}$/),
+      }),
+    ]),
+    maxConcurrent: z.number().int().min(1).max(64),
+    models: z.array(modelSchema).min(1).max(100),
+  })
+  .superRefine((connection, context) => {
+    const url = new URL(connection.baseUrl);
+    const loopback = new Set([
+      'localhost',
+      '127.0.0.1',
+      '::1',
+      '[::1]',
+      'host.docker.internal',
+    ]);
+    if (
+      url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && loopback.has(url.hostname))
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['baseUrl'],
+        message: 'must be HTTPS or use an allowed loopback host',
+      });
+    }
+    if (url.username || url.password || url.search || url.hash) {
+      context.addIssue({
+        code: 'custom',
+        path: ['baseUrl'],
+        message: 'must be a clean origin',
+      });
+    }
+  });
 
 const envSchema = z.object({
   FACTORY_HOST: z.string().default('127.0.0.1'),
@@ -125,6 +184,39 @@ const envSchema = z.object({
       }
       return parsed.data;
     }),
+  FACTORY_MODEL_CONNECTIONS: z
+    .string()
+    .default('[]')
+    .transform((value, ctx) => {
+      let json: unknown;
+      try {
+        json = JSON.parse(value);
+      } catch {
+        ctx.addIssue({ code: 'custom', message: 'must be valid JSON' });
+        return [];
+      }
+      const parsed = z.array(connectionSchema).max(50).safeParse(json);
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) {
+          ctx.addIssue({
+            code: 'custom',
+            path: issue.path,
+            message: issue.message,
+          });
+        }
+        return [];
+      }
+      if (
+        new Set(parsed.data.map((connection) => connection.id)).size !==
+        parsed.data.length
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'connection ids must be unique',
+        });
+      }
+      return parsed.data;
+    }),
   EXTERNAL_DISCLOSURE_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
@@ -174,7 +266,36 @@ export interface FactoryGitHubHost {
   webUrl: string;
   apiUrl: string;
   tokenEnv: string;
+  allowedConnections?: string[];
   token?: string;
+  available: boolean;
+}
+
+export type FactoryModelProtocol = 'anthropic-messages' | 'openai-chat';
+
+export interface FactoryModel {
+  id: string;
+  pricesPerMillion: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
+  estimated: boolean;
+}
+
+export interface FactoryModelConnection {
+  id: string;
+  label: string;
+  protocol: FactoryModelProtocol;
+  baseUrl: string;
+  auth:
+    | { type: 'none' }
+    | { type: 'bearer'; keyEnv: string }
+    | { type: 'x-api-key'; keyEnv: string };
+  maxConcurrent: number;
+  models: FactoryModel[];
+  key?: string;
   available: boolean;
 }
 
@@ -186,6 +307,7 @@ export interface FactoryConfig {
   assistantApiUrl: string;
   databaseUrl?: string;
   githubHosts: FactoryGitHubHost[];
+  modelConnections: FactoryModelConnection[];
   externalDisclosureEnabled: boolean;
   httpTimeoutMs: number;
   workDir: string;
@@ -234,6 +356,18 @@ export function loadFactoryConfig(
         typeof token === 'string' && token.length > 0 && token !== 'change-me',
     };
   });
+  const modelConnections = value.FACTORY_MODEL_CONNECTIONS.map((connection) => {
+    if (connection.auth.type === 'none') {
+      return { ...connection, available: true };
+    }
+    const key = env[connection.auth.keyEnv];
+    return {
+      ...connection,
+      key,
+      available:
+        typeof key === 'string' && key.length > 0 && key !== 'change-me',
+    };
+  });
   return {
     host: value.FACTORY_HOST,
     port: value.FACTORY_PORT,
@@ -242,6 +376,7 @@ export function loadFactoryConfig(
     assistantApiUrl: value.ASSISTANT_API_URL,
     databaseUrl: value.FACTORY_DATABASE_URL,
     githubHosts,
+    modelConnections,
     externalDisclosureEnabled: value.EXTERNAL_DISCLOSURE_ENABLED,
     httpTimeoutMs: value.FACTORY_HTTP_TIMEOUT_MS,
     workDir: resolve(value.FACTORY_WORK_DIR),

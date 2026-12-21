@@ -1,4 +1,5 @@
 import { faker } from '@codebase-ai/shared-testing';
+import { modelConnectionFactory } from '../../testing/factories/model-connection.factory';
 import { FactoryConfigError, loadFactoryConfig } from './factory-config';
 
 const customHostList = (apiUrl: string) =>
@@ -96,5 +97,65 @@ describe('loadFactoryConfig', () => {
     expect(() =>
       loadFactoryConfig({ FACTORY_MAX_CONCURRENT_GATES: '0' }),
     ).toThrow(FactoryConfigError);
+  });
+
+  describe('model connections', () => {
+    const connectionsJson = (baseUrl: string, keyEnv = 'TEST_MODEL_KEY') => {
+      const { key, available, ...configured } = modelConnectionFactory.build({
+        baseUrl,
+        auth: { type: 'bearer', keyEnv },
+      });
+      void key;
+      void available;
+      return JSON.stringify([configured]);
+    };
+
+    it.each([
+      'http://localhost:6655/openai',
+      'http://127.0.0.1:6655',
+      'http://[::1]:6655',
+      'http://host.docker.internal:6655/anthropic',
+      'https://api.example.test/v1',
+    ])('accepts %s', (baseUrl) => {
+      expect(() =>
+        loadFactoryConfig({
+          FACTORY_MODEL_CONNECTIONS: connectionsJson(baseUrl),
+        }),
+      ).not.toThrow();
+    });
+
+    it('refuses plain http to a remote host', () => {
+      expect(() =>
+        loadFactoryConfig({
+          FACTORY_MODEL_CONNECTIONS: connectionsJson('http://api.example.test'),
+        }),
+      ).toThrow(FactoryConfigError);
+    });
+
+    it('marks a connection unavailable when its key is missing or a placeholder, without failing startup', () => {
+      const missing = loadFactoryConfig({
+        FACTORY_MODEL_CONNECTIONS: connectionsJson('https://api.example.test'),
+      });
+      const placeholder = loadFactoryConfig({
+        FACTORY_MODEL_CONNECTIONS: connectionsJson('https://api.example.test'),
+        TEST_MODEL_KEY: 'change-me',
+      });
+
+      expect(missing.modelConnections[0].available).toBe(false);
+      expect(placeholder.modelConnections[0].available).toBe(false);
+    });
+
+    it('reads the key from its own variable', () => {
+      const key = faker.string.alphanumeric(40);
+      const config = loadFactoryConfig({
+        FACTORY_MODEL_CONNECTIONS: connectionsJson('https://api.example.test'),
+        TEST_MODEL_KEY: key,
+      });
+
+      expect(config.modelConnections[0]).toMatchObject({
+        available: true,
+        key,
+      });
+    });
   });
 });

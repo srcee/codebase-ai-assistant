@@ -12,6 +12,7 @@ import {
   projectLinkFactory,
 } from '../../../../testing/factories/job.factory';
 import { describeWithFactoryDatabase } from '../../../../testing/factory-test-database';
+import { roleSnapshots } from '../../../../testing/factories/job-snapshot.factory';
 import type { JobGateService } from '../../gate/services/job-gate.service';
 import { JobLifecycleService } from '../../jobs/services/job-lifecycle.service';
 import { JobWorktreeStore } from '../../jobs/services/job-worktree-store.service';
@@ -21,7 +22,22 @@ import type { AssistantProjectsService } from '../../projects/services/assistant
 import { FactoryProjectsService } from '../../projects/services/factory-projects.service';
 import { ProjectSettingsService } from '../../settings/services/project-settings.service';
 import type { WorktreeService } from '../../workspace/services/worktree.service';
+import type { AgentPipelineService } from './agent-pipeline.service';
 import { SchedulerService } from './scheduler.service';
+
+interface PipelineStub {
+  snapshotRoles: jest.Mock;
+  launch: jest.Mock;
+  resumeWork: jest.Mock;
+  whenIdle: jest.Mock;
+}
+
+const pipelineStub = (): PipelineStub => ({
+  snapshotRoles: jest.fn(async () => roleSnapshots('connection-1', 'model-1')),
+  launch: jest.fn(),
+  resumeWork: jest.fn(async () => undefined),
+  whenIdle: jest.fn(async () => undefined),
+});
 
 interface Harness {
   scheduler: SchedulerService;
@@ -47,6 +63,7 @@ describeWithFactoryDatabase('SchedulerService', 'scheduler', (database) => {
       maxJobs?: number;
       disclosure?: boolean;
       unavailable?: boolean;
+      pipeline?: PipelineStub;
     } = {},
   ): Harness => {
     const config = loadFactoryConfig({
@@ -97,11 +114,17 @@ describeWithFactoryDatabase('SchedulerService', 'scheduler', (database) => {
       running,
       worktrees as unknown as WorktreeService,
       jobGate as unknown as JobGateService,
+      options.pipeline as unknown as AgentPipelineService | undefined,
     );
     return { scheduler, running, publicIds, assistant, worktrees, jobGate };
   };
 
-  const link = async (harness: Harness, concurrency = 1, isPublic = true) => {
+  const link = async (
+    harness: Harness,
+    concurrency = 1,
+    isPublic = true,
+    autoStart = true,
+  ) => {
     const [row] = await database()
       .db.insert(factoryProjects)
       .values(projectLinkFactory.build())
@@ -110,6 +133,7 @@ describeWithFactoryDatabase('SchedulerService', 'scheduler', (database) => {
       assistantProjectId: row.assistantProjectId,
       concurrency,
       checksCommand: 'npm test',
+      autoStart,
     });
     if (isPublic) harness.publicIds.add(row.assistantProjectId);
     return row.assistantProjectId;
@@ -526,5 +550,99 @@ describeWithFactoryDatabase('SchedulerService', 'scheduler', (database) => {
     expect((await stateOf(immediate.id)).worktreePath).toBeNull();
     expect((await stateOf(retained.id)).worktreePath).not.toBeNull();
     expect(harness.worktrees.removeWorktree).toHaveBeenCalledTimes(2);
+  });
+
+  describe('with the agents', () => {
+    it('stores every role in the job snapshot, starts at intake, and launches the agents', async () => {
+      const pipeline = pipelineStub();
+      const harness = build({ pipeline });
+      const projectId = await link(harness);
+      const job = await seed(projectId);
+
+      await runTick(harness);
+
+      const started = await stateOf(job.id);
+      expect(started.status).toBe('intake');
+      expect(started.settingsSnapshot?.roles).toEqual(
+        roleSnapshots('connection-1', 'model-1'),
+      );
+      expect(pipeline.launch).toHaveBeenCalledWith(job.id);
+      expect(pipeline.resumeWork).toHaveBeenCalled();
+    });
+
+    it('keeps the roles a job started with when the settings change later', async () => {
+      const pipeline = pipelineStub();
+      const harness = build({ pipeline });
+      const projectId = await link(harness);
+      const job = await seed(projectId);
+      await runTick(harness);
+      const before = (await stateOf(job.id)).settingsSnapshot;
+
+      pipeline.snapshotRoles.mockResolvedValue(
+        roleSnapshots('connection-2', 'model-2'),
+      );
+      await database()
+        .db.update(factoryProjectSettings)
+        .set({ defaultConnectionId: 'connection-2', defaultModel: 'model-2' })
+        .where(eq(factoryProjectSettings.assistantProjectId, projectId));
+      await runTick(harness);
+
+      expect((await stateOf(job.id)).settingsSnapshot).toEqual(before);
+    });
+
+    it('leaves a job queued until Run when autoStart is off, without using a slot', async () => {
+      const pipeline = pipelineStub();
+      const harness = build({ pipeline, maxJobs: 1 });
+      const projectId = await link(harness, 2, true, false);
+      const waiting = await seed(projectId);
+      const requested = await seed(projectId, 'queued', {
+        runRequestedAt: new Date(),
+      });
+
+      await runTick(harness);
+
+      expect(await stateOf(waiting.id)).toMatchObject({
+        status: 'queued',
+        waitReason: 'awaiting_run',
+      });
+      expect((await eventsOf(waiting.id))[0]).toMatchObject({
+        reasonCode: 'awaiting_run',
+      });
+      expect((await stateOf(requested.id)).status).toBe('intake');
+      expect(pipeline.launch).toHaveBeenCalledTimes(1);
+      expect(pipeline.launch).toHaveBeenCalledWith(requested.id);
+    });
+
+    it.each([
+      ['intake', 'intake'],
+      ['spec', 'spec'],
+      ['build', 'build'],
+    ] as const)(
+      'continues a job paused in %s at %s after a resume',
+      async (pausedIn, expected) => {
+        const pipeline = pipelineStub();
+        const harness = build({ pipeline });
+        const projectId = await link(harness);
+        const job = await seed(projectId, 'queued', {
+          branch: 'factory/3-resume',
+          worktreePath: join('work-root', 'resumed'),
+        });
+        await database().db.insert(factoryJobEvents).values({
+          jobId: job.id,
+          fromStatus: pausedIn,
+          toStatus: 'paused',
+          waitReason: 'paused_by_human',
+          actor: 'human',
+          reasonCode: 'paused_by_human',
+        });
+
+        await runTick(harness);
+
+        expect((await stateOf(job.id)).status).toBe(expected);
+        expect(pipeline.launch).toHaveBeenCalledTimes(
+          expected === 'build' ? 0 : 1,
+        );
+      },
+    );
   });
 });

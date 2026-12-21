@@ -16,6 +16,9 @@ export type JobPatch = Partial<
     | 'worktreePath'
     | 'settingsSnapshot'
     | 'startedAt'
+    | 'runRequestedAt'
     | 'diskUsageBytes'
+    | 'risk'
+    | 'surfaces'
   >
 >;

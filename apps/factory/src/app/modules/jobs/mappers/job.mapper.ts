@@ -15,7 +15,11 @@ const iso = (value: Date | null): string | null =>
   value ? value.toISOString() : null;
 
 /** The worktree path stays on the server; the UI only needs the branch. */
-export function toJobResponse(job: JobRow, roundCount: number): JobResponse {
+export function toJobResponse(
+  job: JobRow,
+  roundCount: number,
+  costUsd: number,
+): JobResponse {
   return {
     id: job.id,
     projectId: job.projectId,
@@ -29,6 +33,8 @@ export function toJobResponse(job: JobRow, roundCount: number): JobResponse {
     prNumber: job.prNumber,
     roundCount,
     diskUsageBytes: job.diskUsageBytes,
+    costUsd,
+    runRequested: job.runRequestedAt !== null,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     startedAt: iso(job.startedAt),
@@ -63,5 +69,7 @@ export const toArtifactResponse = (
   kind: artifact.kind,
   verdict: artifact.verdict,
   body: artifact.body,
+  evidencePaths: artifact.evidencePaths,
+  filesLikelyTouched: artifact.filesLikelyTouched,
   createdAt: artifact.createdAt.toISOString(),
 });

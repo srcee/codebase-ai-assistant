@@ -16,6 +16,7 @@ import { factoryProjects } from '../../../database/schema/factory-projects/table
 import { FactoryDatabaseService } from '../../database/database.service';
 import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
 import { GitHubClient } from '../types/github-client';
+import type { CollaboratorPermission } from '../types/github-client';
 import { FactoryProjectNotLinkedError } from '../errors/factory-project-not-linked.error';
 import { FactoryProjectNotPublicError } from '../errors/factory-project-not-public.error';
 import { FactoryUnavailableError } from '../errors/factory-unavailable.error';
@@ -29,6 +30,13 @@ export interface LinkedFactoryProject {
   link: FactoryProjectLink;
   host: FactoryGitHubHost;
 }
+
+const LABEL_AUTHORITY: readonly CollaboratorPermission[] = [
+  'admin',
+  'maintain',
+  'write',
+  'triage',
+];
 
 @Injectable()
 export class FactoryProjectsService {
@@ -198,6 +206,35 @@ export class FactoryProjectsService {
     } catch (error) {
       this.logger.warn(
         `Issue lookup unavailable project=${link.assistantProjectId} reason=${error instanceof FactoryEgressError ? error.reason : 'error'}`,
+      );
+      throw new FactoryUnavailableError();
+    }
+  }
+
+  /** True when the factory label was last added by someone with triage access or more; anything unclear is a no. */
+  async isLabelAuthorized(
+    { link, host }: LinkedFactoryProject,
+    issueNumber: number,
+  ): Promise<boolean> {
+    try {
+      const actor = await this.github.getLabelActor(
+        host,
+        link.owner,
+        link.repo,
+        issueNumber,
+        link.label,
+      );
+      if (!actor) return false;
+      const permission = await this.github.getCollaboratorPermission(
+        host,
+        link.owner,
+        link.repo,
+        actor,
+      );
+      return LABEL_AUTHORITY.includes(permission);
+    } catch (error) {
+      this.logger.warn(
+        `Label check unavailable project=${link.assistantProjectId} reason=${error instanceof FactoryEgressError ? error.reason : 'error'}`,
       );
       throw new FactoryUnavailableError();
     }

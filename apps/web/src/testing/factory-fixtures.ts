@@ -1,13 +1,17 @@
 import { faker } from '@codebase-ai/shared-testing';
 import { Factory } from 'fishery';
 import type {
+  FactoryConnectionModel,
   FactoryIssue,
   FactoryJob,
   FactoryJobArtifact,
   FactoryJobDetail,
   FactoryJobEvent,
   FactoryJobRound,
+  FactoryJobStepCost,
+  FactoryModelConnection,
   FactoryProjectSettings,
+  FactoryRoleModel,
 } from '../app/api/factory';
 
 export const factoryIssueFactory = Factory.define<FactoryIssue>(
@@ -34,6 +38,8 @@ export const factoryJobFactory = Factory.define<FactoryJob>(({ sequence }) => ({
   prNumber: null,
   roundCount: 0,
   diskUsageBytes: null,
+  costUsd: 0,
+  runRequested: false,
   createdAt: faker.date.recent().toISOString(),
   updatedAt: faker.date.recent().toISOString(),
   startedAt: faker.date.recent().toISOString(),
@@ -68,15 +74,57 @@ export const factoryJobArtifactFactory = Factory.define<FactoryJobArtifact>(
     kind: 'checks',
     verdict: 'pass',
     body: '## Checks: Passed\n\n- Exit code: 0\n',
+    evidencePaths: null,
+    filesLikelyTouched: null,
     createdAt: faker.date.recent().toISOString(),
   }),
 );
+
+export const factoryJobStepCostFactory = Factory.define<FactoryJobStepCost>(
+  () => ({
+    role: 'intake',
+    connectionId: 'hyperspace-anthropic',
+    model: 'claude-sonnet',
+    promptVersion: 'intake-v1',
+    calls: 1,
+    costUsd: 0.0123,
+    costEstimated: false,
+  }),
+);
+
+export const factoryConnectionModelFactory =
+  Factory.define<FactoryConnectionModel>(({ sequence }) => ({
+    id: `model-${sequence}`,
+    pricesPerMillion: {
+      input: 3,
+      output: 15,
+      cacheRead: 0.3,
+      cacheWrite: 3.75,
+    },
+    estimated: false,
+  }));
+
+export const factoryModelConnectionFactory =
+  Factory.define<FactoryModelConnection>(({ sequence }) => ({
+    id: `connection-${sequence}`,
+    label: `Connection ${sequence}`,
+    protocol: 'openai-chat',
+    models: [factoryConnectionModelFactory.build()],
+  }));
+
+export const factoryRoleModelFactory = Factory.define<FactoryRoleModel>(() => ({
+  role: 'spec_writer',
+  connectionId: 'connection-1',
+  model: 'model-1',
+}));
 
 export const factoryJobDetailFactory = Factory.define<FactoryJobDetail>(() => ({
   job: factoryJobFactory.build(),
   events: [factoryJobEventFactory.build()],
   rounds: [],
   artifacts: [],
+  costUsd: 0,
+  stepCosts: [],
 }));
 
 export const factorySettingsFactory = Factory.define<FactoryProjectSettings>(
@@ -88,6 +136,10 @@ export const factorySettingsFactory = Factory.define<FactoryProjectSettings>(
     checkEnvironment: {},
     protectedPaths: [],
     worktreeRetentionHours: 24,
+    defaultConnectionId: null,
+    defaultModel: null,
+    budgetUsd: null,
+    autoStart: false,
     updatedAt: null,
   }),
 );

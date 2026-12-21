@@ -2,9 +2,9 @@
 
 **Goal:** Connect models to the factory through configured connections (Hyperspace first, then Anthropic, OpenAI, OpenRouter, and others by configuration), choose them per project and per role, cost every call, and run the first two agents: intake decides whether and at what scope to build an issue, and the spec writer turns it into a spec grounded in the project's indexed code and documentation.
 
-**Status:** Planned.
+**Status:** In progress.
 
-**Prerequisites:** SF Stage 2, and gate isolation. From this stage agents write code from issue text that anyone can submit, and the gate runs that code. Before it does, the checks must run in a runner container (later one per job) that holds no GitHub token, factory token, assistant API token, or database URL. In Stage 2 the checks run as the factory's own user, which is acceptable only because a human links trusted repositories.
+**Prerequisites:** SF Stage 2. Gate isolation moved to SF Stage 4: Stage 3 agents only read and write text, so the checks still run as the factory's own user on repositories a human linked and trusts. Before an agent writes code (Stage 4), the checks must run in a runner container (later one per job) that holds no GitHub token, factory token, assistant API token, or database URL.
 
 ## Steps
 
@@ -24,7 +24,7 @@
    - `factory_role_models`: project id, role (`intake`, `spec_writer`, `builder`, `reviewer_code`, `reviewer_security`, `reviewer_ux`, `reviewer_ui`, `approver`), connection id, model.
    - Settings hold a project default connection and model. A role without a row uses the default.
    - Each role's prompt has a version, kept in code. The job snapshot records the connection, model, and prompt version of every role, so later stages can compare configurations.
-   - A budget per job (in currency) is checked before each agent call.
+   - A budget per job (in currency) is checked before each agent call. The check compares the cost recorded so far with the budget, so the last call can exceed it by that call's own cost.
 5. Usage ledger:
    - `factory_usage`, append-only, one row per model call: project id, job id (nullable for calls outside a job), round, role, connection id, model, runtime (Stage 4), prompt version, input, output, cache read, and cache write tokens, duration, outcome (`ok`, `error`, `rate_limited`), cost, `cost_estimated`, time.
    - Cost is computed at call time from the configured prices and stored, so later price changes do not rewrite history.

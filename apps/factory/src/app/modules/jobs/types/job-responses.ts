@@ -11,6 +11,10 @@ export interface JobResponse {
   prNumber: number | null;
   roundCount: number;
   diskUsageBytes: number | null;
+  /** Everything the usage ledger recorded for the job so far. */
+  costUsd: number;
+  /** A human asked for the job to start; without it a queued job may be waiting for that. */
+  runRequested: boolean;
   createdAt: string;
   updatedAt: string;
   startedAt: string | null;
@@ -42,7 +46,20 @@ export interface JobArtifactResponse {
   kind: string;
   verdict: string | null;
   body: string;
+  /** Paths of the evidence the agent read; never its content. */
+  evidencePaths: string[] | null;
+  filesLikelyTouched: string[] | null;
   createdAt: string;
+}
+
+export interface JobStepCostResponse {
+  role: string;
+  connectionId: string;
+  model: string;
+  promptVersion: string;
+  calls: number;
+  costUsd: number;
+  costEstimated: boolean;
 }
 
 export interface JobDetailResponse {
@@ -50,4 +67,6 @@ export interface JobDetailResponse {
   events: JobEventResponse[];
   rounds: JobRoundResponse[];
   artifacts: JobArtifactResponse[];
+  costUsd: number;
+  stepCosts: JobStepCostResponse[];
 }

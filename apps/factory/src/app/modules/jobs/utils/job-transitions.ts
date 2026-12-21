@@ -15,7 +15,7 @@ const ACTIVE: readonly JobStatus[] = [
 
 /** Moves a job may make; anything not listed is refused. Moving to the same status only changes the wait reason. */
 export const ALLOWED_TRANSITIONS: Record<JobStatus, readonly JobStatus[]> = {
-  queued: ['intake', 'build', 'paused', 'rejected', 'failed', 'closed'],
+  queued: ['intake', 'spec', 'build', 'paused', 'rejected', 'failed', 'closed'],
   intake: [
     'needs_info',
     'spec',
@@ -79,7 +79,12 @@ export const ALLOWED_WAIT_REASONS: Record<
   JobStatus,
   readonly (WaitReason | null)[]
 > = {
-  queued: ['waiting_for_slot', 'waiting_for_gate_slot', 'project_not_public'],
+  queued: [
+    'waiting_for_slot',
+    'awaiting_run',
+    'waiting_for_gate_slot',
+    'project_not_public',
+  ],
   intake: [null, 'provider_rate_limited', 'provider_unavailable'],
   needs_info: ['awaiting_author'],
   spec: [null, 'provider_rate_limited', 'provider_unavailable'],

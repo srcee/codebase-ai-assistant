@@ -1,11 +1,24 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { factorySettingsFactory } from '../../testing/factory-fixtures';
-import { json, mockApi } from '../../testing/mock-api';
+import {
+  factoryConnectionModelFactory,
+  factoryModelConnectionFactory,
+  factoryRoleModelFactory,
+  factorySettingsFactory,
+} from '../../testing/factory-fixtures';
+import { json, mockApi as baseMockApi } from '../../testing/mock-api';
 import { render } from '../../testing/render';
 import { FactorySettingsForm } from './factory-settings-form';
 
 const projectId = 'project-1';
 const settingsPath = `/factory-api/factory/projects/${projectId}/settings`;
+
+/** Most tests do not care about models, so those routes answer with nothing available. */
+const mockApi = (routes: Parameters<typeof baseMockApi>[0]) =>
+  baseMockApi({
+    [`GET ${settingsPath}/connections`]: () => json(200, []),
+    [`GET ${settingsPath}/role-models`]: () => json(200, []),
+    ...routes,
+  });
 
 const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -65,6 +78,10 @@ describe('FactorySettingsForm', () => {
       },
       protectedPaths: ['.github/**', 'package-lock.json'],
       worktreeRetentionHours: 24,
+      defaultConnectionId: null,
+      defaultModel: null,
+      budgetUsd: null,
+      autoStart: false,
     });
   });
 
@@ -198,5 +215,199 @@ describe('FactorySettingsForm', () => {
     expect(
       await screen.findByText('Factory project is not linked'),
     ).toBeTruthy();
+  });
+
+  describe('models', () => {
+    const cheap = factoryConnectionModelFactory.build({
+      id: 'cheap-model',
+      pricesPerMillion: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0 },
+      estimated: true,
+    });
+    const strong = factoryConnectionModelFactory.build({
+      id: 'strong-model',
+      pricesPerMillion: { input: 3, output: 15, cacheRead: 0, cacheWrite: 0 },
+      estimated: false,
+    });
+    const alpha = factoryModelConnectionFactory.build({
+      id: 'alpha',
+      label: 'Alpha gateway',
+      models: [cheap, strong],
+    });
+    const beta = factoryModelConnectionFactory.build({
+      id: 'beta',
+      label: 'Beta cloud',
+      models: [factoryConnectionModelFactory.build({ id: 'beta-model' })],
+    });
+
+    const modelsApi = (
+      extra: Parameters<typeof baseMockApi>[0] = {},
+      settings = factorySettingsFactory.build({ checksCommand: 'npm test' }),
+    ) =>
+      baseMockApi({
+        [`GET ${settingsPath}`]: () => json(200, settings),
+        [`GET ${settingsPath}/connections`]: () => json(200, [alpha, beta]),
+        [`GET ${settingsPath}/role-models`]: () => json(200, []),
+        ...extra,
+      });
+
+    const select = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    it('offers only the connections the server lists, with prices and an estimated mark', async () => {
+      modelsApi();
+      render(<FactorySettingsForm projectId={projectId} />);
+      await screen.findByLabelText('Default connection');
+
+      const connection = screen.getByLabelText('Default connection');
+      expect(
+        [...(connection as HTMLSelectElement).options].map(
+          (option) => option.text,
+        ),
+      ).toEqual(['No default', 'Alpha gateway', 'Beta cloud']);
+
+      select('Default connection', 'alpha');
+      const model = screen.getByLabelText('Default model') as HTMLSelectElement;
+      expect([...model.options].map((option) => option.text)).toEqual([
+        'cheap-model · $1 in / $2 out per 1M tokens (estimated)',
+        'strong-model · $3 in / $15 out per 1M tokens',
+      ]);
+      expect(model.value).toBe('cheap-model');
+    });
+
+    it('saves the chosen default connection and model with the settings', async () => {
+      let saved: Record<string, unknown> = {};
+      modelsApi({
+        [`PUT ${settingsPath}`]: (init) => {
+          saved = JSON.parse(String(init?.body));
+          return json(200, factorySettingsFactory.build());
+        },
+      });
+      render(<FactorySettingsForm projectId={projectId} />);
+      await screen.findByLabelText('Default connection');
+
+      select('Default connection', 'alpha');
+      select('Default model', 'strong-model');
+      fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+
+      expect(await screen.findByText('Saved')).toBeTruthy();
+      expect(saved).toMatchObject({
+        defaultConnectionId: 'alpha',
+        defaultModel: 'strong-model',
+      });
+    });
+
+    it('keeps a saved choice this machine cannot serve visible', async () => {
+      modelsApi(
+        {},
+        factorySettingsFactory.build({
+          defaultConnectionId: 'gone',
+          defaultModel: 'gone-model',
+        }),
+      );
+      render(<FactorySettingsForm projectId={projectId} />);
+
+      const connection = (await screen.findByLabelText(
+        'Default connection',
+      )) as HTMLSelectElement;
+
+      expect(connection.value).toBe('gone');
+      expect(
+        [...connection.options].some(
+          (option) => option.text === 'gone (unavailable here)',
+        ),
+      ).toBe(true);
+    });
+
+    it('saves a role override as soon as it changes, and clears it back to the default', async () => {
+      const calls: string[] = [];
+      let overrides = [
+        factoryRoleModelFactory.build({
+          role: 'reviewer_code',
+          connectionId: 'beta',
+          model: 'beta-model',
+        }),
+      ];
+      modelsApi({
+        [`PUT ${settingsPath}/role-models/spec_writer`]: (init) => {
+          const body = JSON.parse(String(init?.body));
+          calls.push(`PUT ${JSON.stringify(body)}`);
+          overrides = [
+            ...overrides,
+            factoryRoleModelFactory.build({
+              role: 'spec_writer',
+              ...body,
+            }),
+          ];
+          return json(200, overrides);
+        },
+        [`DELETE ${settingsPath}/role-models/spec_writer`]: () => {
+          calls.push('DELETE');
+          overrides = overrides.filter((item) => item.role !== 'spec_writer');
+          return json(200, overrides);
+        },
+        [`GET ${settingsPath}/role-models`]: () => json(200, overrides),
+      });
+      render(<FactorySettingsForm projectId={projectId} />);
+      await screen.findByLabelText('Spec writer connection');
+
+      expect(
+        (screen.getByLabelText('Code reviewer connection') as HTMLSelectElement)
+          .value,
+      ).toBe('beta');
+      expect(
+        (screen.getByLabelText('Spec writer model') as HTMLSelectElement)
+          .disabled,
+      ).toBe(true);
+
+      select('Spec writer connection', 'alpha');
+      await waitFor(() =>
+        expect(
+          (screen.getByLabelText('Spec writer model') as HTMLSelectElement)
+            .value,
+        ).toBe('cheap-model'),
+      );
+      select('Spec writer connection', '');
+      await waitFor(() =>
+        expect(
+          (screen.getByLabelText('Spec writer connection') as HTMLSelectElement)
+            .value,
+        ).toBe(''),
+      );
+
+      expect(calls).toEqual([
+        'PUT {"connectionId":"alpha","model":"cheap-model"}',
+        'DELETE',
+      ]);
+    });
+
+    it('shows why a role override was refused', async () => {
+      modelsApi({
+        [`PUT ${settingsPath}/role-models/builder`]: () =>
+          json(400, {
+            message: [
+              'connectionId: connection not allowed for this GitHub host',
+            ],
+          }),
+      });
+      render(<FactorySettingsForm projectId={projectId} />);
+      await screen.findByLabelText('Builder connection');
+
+      select('Builder connection', 'beta');
+
+      expect(
+        await screen.findByText(
+          'connectionId: connection not allowed for this GitHub host',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('explains when no connection is usable', async () => {
+      modelsApi({ [`GET ${settingsPath}/connections`]: () => json(200, []) });
+      render(<FactorySettingsForm projectId={projectId} />);
+
+      expect(
+        await screen.findByText(/No model connection is usable/),
+      ).toBeTruthy();
+    });
   });
 });

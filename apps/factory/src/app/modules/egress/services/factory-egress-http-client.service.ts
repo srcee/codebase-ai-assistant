@@ -13,6 +13,70 @@ export class FactoryEgressHttpClient {
 
   constructor(@Inject(FACTORY_CONFIG) private readonly config: FactoryConfig) {}
 
+  async postModelJson<T>(
+    baseUrl: string,
+    path: string,
+    body: unknown,
+    headers: Record<string, string>,
+  ): Promise<{ status: number; body?: T; retryAfter: string | null }> {
+    const url = this.resolveModelUrl(baseUrl, path);
+    const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          ...headers,
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+      const retryAfter = response.headers.get('retry-after');
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { status: response.status, retryAfter };
+      }
+      const parsed = (await response.json()) as T;
+      return { status: response.status, body: parsed, retryAfter };
+    } catch {
+      const reason = signal.aborted ? 'timeout' : 'network';
+      throw new FactoryEgressError(reason);
+    }
+  }
+
+  private resolveModelUrl(baseUrl: string, path: string): URL {
+    let url: URL;
+    try {
+      const base = new URL(baseUrl);
+      const prefix = base.pathname.replace(/\/+$/, '');
+      url = new URL(`${prefix}${path}`, base.origin);
+    } catch {
+      throw new FactoryEgressError('blocked');
+    }
+    const allowed = this.config.modelConnections.some(
+      (connection) => new URL(connection.baseUrl).origin === url.origin,
+    );
+    if (!allowed) throw new FactoryEgressError('blocked');
+    if (
+      url.protocol !== 'https:' &&
+      !(
+        url.protocol === 'http:' &&
+        [
+          'localhost',
+          '127.0.0.1',
+          '::1',
+          '[::1]',
+          'host.docker.internal',
+        ].includes(url.hostname)
+      )
+    ) {
+      throw new FactoryEgressError('blocked');
+    }
+    return url;
+  }
+
   // The token always comes from the host it is sent to, never from the caller.
   async getGitHubJson<T>(host: FactoryGitHubHost, path: string): Promise<T> {
     const configured = this.config.githubHosts.find(
@@ -30,6 +94,70 @@ export class FactoryEgressHttpClient {
       path,
       this.readAssistantToken(),
     );
+  }
+
+  async mutateGitHubJson(
+    host: FactoryGitHubHost,
+    path: string,
+    method: 'POST' | 'DELETE',
+    body?: unknown,
+  ): Promise<void> {
+    const configured = this.config.githubHosts.find(
+      (candidate) => candidate.id === host.id,
+    );
+    if (!configured?.available || !configured.token)
+      throw new FactoryEgressError('blocked');
+    const url = this.resolve(configured.apiUrl, path);
+    const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
+    try {
+      const response = await fetch(url, {
+        method,
+        redirect: 'error',
+        headers: {
+          accept: 'application/vnd.github+json',
+          authorization: `Bearer ${configured.token}`,
+          ...(body ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new FactoryEgressError('http', response.status);
+      }
+      await response.body?.cancel();
+    } catch (error) {
+      if (error instanceof FactoryEgressError) throw error;
+      throw new FactoryEgressError(signal.aborted ? 'timeout' : 'network');
+    }
+  }
+
+  async postAssistantJson<T>(path: string, body: unknown): Promise<T> {
+    const api = new URL(this.config.assistantApiUrl);
+    const url = new URL(path.replace(/^\/+/, ''), `${api.origin}/`);
+    if (url.origin !== api.origin) throw new FactoryEgressError('blocked');
+    const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          authorization: `Bearer ${this.readAssistantToken()}`,
+        },
+        body: JSON.stringify(body),
+        signal,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new FactoryEgressError('http', response.status);
+      }
+      return (await response.json()) as T;
+    } catch (error) {
+      if (error instanceof FactoryEgressError) throw error;
+      throw new FactoryEgressError(signal.aborted ? 'timeout' : 'network');
+    }
   }
 
   private async getJson<T>(

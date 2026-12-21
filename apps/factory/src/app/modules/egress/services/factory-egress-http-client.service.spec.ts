@@ -3,6 +3,10 @@ import {
   type FactoryGitHubHost,
   loadFactoryConfig,
 } from '../../../config/factory-config';
+import {
+  configWithConnections,
+  modelConnectionFactory,
+} from '../../../../testing/factories/model-connection.factory';
 import { FactoryEgressHttpClient } from './factory-egress-http-client.service';
 
 function hostById(hosts: FactoryGitHubHost[], id: string): FactoryGitHubHost {
@@ -98,4 +102,64 @@ describe('FactoryEgressHttpClient', () => {
       expect(message).not.toContain(responseSecret);
     },
   );
+
+  describe('postModelJson', () => {
+    const connection = modelConnectionFactory.build({
+      baseUrl: 'http://localhost:6655/openai/',
+    });
+    const client = () =>
+      new FactoryEgressHttpClient(configWithConnections([connection]));
+
+    it('keeps the connection path and refuses redirects', async () => {
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('{}', { status: 200 }));
+
+      await client().postModelJson(
+        connection.baseUrl,
+        '/v1/chat/completions',
+        {},
+        {},
+      );
+
+      expect(String(fetch.mock.calls[0][0])).toBe(
+        'http://localhost:6655/openai/v1/chat/completions',
+      );
+      expect(fetch.mock.calls[0][1]?.redirect).toBe('error');
+    });
+
+    it('returns the status and Retry-After of a non-JSON error', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValue(
+        new Response('busy', {
+          status: 429,
+          headers: { 'retry-after': '3' },
+        }),
+      );
+
+      expect(
+        await client().postModelJson(connection.baseUrl, '/x', {}, {}),
+      ).toEqual({
+        status: 429,
+        retryAfter: '3',
+      });
+    });
+
+    it('reaches only the configured origins, and plain http only on loopback', async () => {
+      const remote = modelConnectionFactory.build({
+        baseUrl: 'http://remote.example.test',
+      });
+      const fetch = jest.spyOn(global, 'fetch');
+      const unconfigured = 'https://other.example.test';
+
+      await expect(
+        client().postModelJson(unconfigured, '/x', {}, {}),
+      ).rejects.toMatchObject({ reason: 'blocked' });
+      await expect(
+        new FactoryEgressHttpClient(
+          configWithConnections([remote]),
+        ).postModelJson(remote.baseUrl, '/x', {}, {}),
+      ).rejects.toMatchObject({ reason: 'blocked' });
+      expect(fetch).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import type { BuildExtraConfigColumns } from 'drizzle-orm';
-import { text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { createdAt, id } from '../shared/columns';
 import { factoryJobs } from '../factory-jobs/table';
 import { factoryRounds } from '../factory-rounds/table';
@@ -15,6 +15,8 @@ export const columns = {
   kind: text('kind').notNull(),
   verdict: text('verdict'),
   body: text('body').notNull(),
+  evidencePaths: jsonb('evidence_paths').$type<string[]>(),
+  filesLikelyTouched: jsonb('files_likely_touched').$type<string[]>(),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

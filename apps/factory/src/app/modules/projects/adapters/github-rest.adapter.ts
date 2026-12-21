@@ -8,9 +8,24 @@ import {
   gitHubIssuesWireSchema,
 } from '../types/github-issue-wire';
 import type { FactoryIssueDetail } from '../types/factory-project';
-import { GitHubClient } from '../types/github-client';
+import {
+  type CollaboratorPermission,
+  GitHubClient,
+} from '../types/github-client';
+import {
+  gitHubPermissionWireSchema,
+  gitHubTimelineWireSchema,
+} from '../types/github-authority-wire';
 
 const MAX_ISSUE_PAGES = 20;
+const MAX_TIMELINE_PAGES = 10;
+const PERMISSIONS: readonly CollaboratorPermission[] = [
+  'admin',
+  'maintain',
+  'write',
+  'triage',
+  'read',
+];
 
 function labelNames(issue: GitHubIssueWire): string[] {
   return (issue.labels ?? []).map((candidate) =>
@@ -41,6 +56,109 @@ function toIssue(
 export class GitHubRestAdapter implements GitHubClient {
   constructor(private readonly egress: FactoryEgressHttpClient) {}
 
+  async getIssueComments(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+  ): Promise<Array<{ author: string; body: string; createdAt: string }>> {
+    const body = await this.egress.getGitHubJson<
+      Array<{
+        user?: { login?: string } | null;
+        body?: string;
+        created_at?: string;
+      }>
+    >(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/comments`,
+    );
+    return body.map((comment) => ({
+      author: comment.user?.login ?? 'unknown',
+      body: comment.body ?? '',
+      createdAt: comment.created_at ?? '',
+    }));
+  }
+
+  async postIssueComment(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    body: string,
+  ): Promise<void> {
+    await this.egress.mutateGitHubJson(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/comments`,
+      'POST',
+      { body },
+    );
+  }
+
+  async removeIssueLabel(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    label: string,
+  ): Promise<void> {
+    await this.egress.mutateGitHubJson(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels/${encodeURIComponent(label)}`,
+      'DELETE',
+    );
+  }
+
+  async getLabelActor(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    label: string,
+  ): Promise<string | null> {
+    let actor: string | null = null;
+    for (let page = 1; page <= MAX_TIMELINE_PAGES; page += 1) {
+      const body = await this.egress.getGitHubJson<unknown>(
+        host,
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/timeline?per_page=100&page=${page}`,
+      );
+      const parsed = gitHubTimelineWireSchema.safeParse(body);
+      if (!parsed.success) throw new FactoryEgressError('invalid-response');
+      for (const event of parsed.data) {
+        if (event.event === 'labeled' && event.label?.name === label) {
+          actor = event.actor?.login ?? null;
+        }
+      }
+      if (parsed.data.length < 100) return actor;
+    }
+    // The newest events may be on a page we did not read, so no answer is safer than a stale one.
+    throw new FactoryEgressError('invalid-response');
+  }
+
+  async getCollaboratorPermission(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    login: string,
+  ): Promise<CollaboratorPermission> {
+    let body: unknown;
+    try {
+      body = await this.egress.getGitHubJson<unknown>(
+        host,
+        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/collaborators/${encodeURIComponent(login)}/permission`,
+      );
+    } catch (error) {
+      if (error instanceof FactoryEgressError && error.status === 404) {
+        return 'none';
+      }
+      throw error;
+    }
+    const parsed = gitHubPermissionWireSchema.safeParse(body);
+    if (!parsed.success) throw new FactoryEgressError('invalid-response');
+    // `role_name` tells maintain and triage apart; `permission` folds them into write and read.
+    const name = parsed.data.role_name ?? parsed.data.permission;
+    return PERMISSIONS.find((permission) => permission === name) ?? 'none';
+  }
+
   async getIssue(
     host: FactoryGitHubHost,
     owner: string,
@@ -65,6 +183,7 @@ export class GitHubRestAdapter implements GitHubClient {
       ...toIssue(host, owner, repo, parsed.data),
       open: parsed.data.state === 'open',
       pullRequest: parsed.data.pull_request !== undefined,
+      body: parsed.data.body ?? '',
     };
   }
 

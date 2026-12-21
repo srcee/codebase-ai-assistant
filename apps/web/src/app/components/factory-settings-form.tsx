@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   Textarea,
+  Checkbox,
   Title,
 } from '@mantine/core';
 import { IconAlertCircle } from '@tabler/icons-react';
@@ -26,6 +27,7 @@ import {
   parsePathsText,
   pathsToText,
 } from '../utils/factory-settings-text';
+import { FactoryModelsSection } from './factory-models-section';
 
 interface FactorySettingsFormProps {
   projectId: string;
@@ -42,6 +44,12 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
   const [retentionHours, setRetentionHours] = useState(24);
   const [environment, setEnvironment] = useState('');
   const [protectedPaths, setProtectedPaths] = useState('');
+  const [defaultConnectionId, setDefaultConnectionId] = useState<string | null>(
+    null,
+  );
+  const [defaultModel, setDefaultModel] = useState<string | null>(null);
+  const [budgetUsd, setBudgetUsd] = useState<number | null>(null);
+  const [autoStart, setAutoStart] = useState(false);
   const [saved, setSaved] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,6 +70,10 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
         setRetentionHours(settings.worktreeRetentionHours);
         setEnvironment(environmentToText(settings.checkEnvironment));
         setProtectedPaths(pathsToText(settings.protectedPaths));
+        setDefaultConnectionId(settings.defaultConnectionId);
+        setDefaultModel(settings.defaultModel);
+        setBudgetUsd(settings.budgetUsd);
+        setAutoStart(settings.autoStart);
         setSaved(true);
         setLoaded(true);
       })
@@ -91,6 +103,10 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
         checkEnvironment: parsed.value,
         protectedPaths: parsePathsText(protectedPaths),
         worktreeRetentionHours: retentionHours,
+        defaultConnectionId,
+        defaultModel,
+        budgetUsd,
+        autoStart,
       });
       setSaved(true);
       setJustSaved(true);
@@ -201,6 +217,36 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
             value={protectedPaths}
             onChange={(event) => {
               setProtectedPaths(event.currentTarget.value);
+              setSaved(false);
+            }}
+          />
+          <FactoryModelsSection
+            projectId={projectId}
+            connectionId={defaultConnectionId}
+            model={defaultModel}
+            onDefaultChange={(connectionId, model) => {
+              setDefaultConnectionId(connectionId);
+              setDefaultModel(model);
+              setSaved(false);
+            }}
+            onError={setError}
+          />
+          <NumberInput
+            label="Job budget (USD)"
+            description="A job stops before a model call once it has spent this much."
+            min={0}
+            value={budgetUsd ?? ''}
+            onChange={(value) => {
+              setBudgetUsd(typeof value === 'number' ? value : null);
+              setSaved(false);
+            }}
+          />
+          <Checkbox
+            label="Automatically start labeled jobs"
+            description="When off, a queued job waits until you click Run on its page."
+            checked={autoStart}
+            onChange={(event) => {
+              setAutoStart(event.currentTarget.checked);
               setSaved(false);
             }}
           />
