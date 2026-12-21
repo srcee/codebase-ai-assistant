@@ -30,11 +30,20 @@ export class ExternalScopeService {
     private readonly policy: DisclosurePolicyService,
   ) {}
 
-  /** No scope means every public project; naming a project or source that may not be shared gives 403. */
+  /** No scope means every public project; naming a project or source that may not be shared gives 403. A retrieval token's project is the only one it may name. */
   async resolve(
     request: Pick<RetrieveRequest, 'sourceIds' | 'projectId'>,
+    tokenProjectId?: string,
   ): Promise<ExternalSearchScope> {
-    const { sourceIds, projectId } = request;
+    const { sourceIds } = request;
+    if (
+      tokenProjectId !== undefined &&
+      request.projectId !== undefined &&
+      request.projectId !== tokenProjectId
+    ) {
+      throw new ForbiddenException(NOT_SHAREABLE_MESSAGE);
+    }
+    const projectId = request.projectId ?? tokenProjectId;
     if (sourceIds !== undefined && projectId === undefined) {
       throw new BadRequestException('Send projectId with sourceIds.');
     }
@@ -80,8 +89,12 @@ export class ExternalScopeService {
   }
 
   /** Public projects and their sources; private ones are not named, and nothing is listed while disclosure is off. */
-  async listScopes(): Promise<RetrieveScopesResponse> {
-    const projects = await this.policy.disclosableProjects('external_client');
+  async listScopes(tokenProjectId?: string): Promise<RetrieveScopesResponse> {
+    const shared = await this.policy.disclosableProjects('external_client');
+    const projects =
+      tokenProjectId === undefined
+        ? shared
+        : shared.filter((project) => project.id === tokenProjectId);
     const rows = await this.sourcesOf(projects.map((project) => project.id));
     return {
       projects: projects.map((project) => ({

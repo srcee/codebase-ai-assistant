@@ -86,6 +86,7 @@ services:
       API_HOST: 127.0.0.1
       API_PORT: '3000'
       API_TOKEN_FILE: /run/api-token/api-token.secret
+      FACTORY_API_TOKEN_FILE: /run/factory-api-token/factory-api-token.secret
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       INFERENCE_BASE_URL: http://127.0.0.1:11434
       ALLOWED_REPO_ROOTS: /sources
@@ -98,6 +99,7 @@ services:
       - ${SOURCES_DIR:-.}:/sources:ro
       - app-data:/data
       - api-token:/run/api-token
+      - factory-api-token:/run/factory-api-token
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -210,7 +212,7 @@ services:
       FACTORY_RUNNER: container
       FACTORY_RUNNER_SOCKET: /run/runner/runner.sock
       FACTORY_TOKEN_FILE: /run/factory-token/factory-token.secret
-      ASSISTANT_API_TOKEN_FILE: /run/api-token/api-token.secret
+      ASSISTANT_API_TOKEN_FILE: /run/factory-api-token/factory-api-token.secret
       ASSISTANT_API_URL: http://127.0.0.1:3000
       EXTERNAL_DISCLOSURE_ENABLED: ${EXTERNAL_DISCLOSURE_ENABLED:-false}
       FACTORY_GITHUB_HOSTS: ${FACTORY_GITHUB_HOSTS:-}
@@ -228,7 +230,7 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       FACTORY_DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD}@db:5432/factory
     volumes:
-      - api-token:/run/api-token:ro
+      - factory-api-token:/run/factory-api-token:ro
       - factory-token:/run/factory-token
       - factory-work:/work
       - runner-socket:/run/runner
@@ -253,6 +255,7 @@ volumes:
   pgdata:
   app-data:
   api-token:
+  factory-api-token:
   factory-token:
   factory-work:
   runner-socket:

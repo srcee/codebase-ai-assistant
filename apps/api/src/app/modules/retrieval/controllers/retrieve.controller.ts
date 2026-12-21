@@ -13,6 +13,9 @@ import type {
   RetrieveResponse,
   RetrieveScopesResponse,
 } from '@codebase-ai/contracts';
+import { Credentials } from '../../../decorators/credentials.decorator';
+import { CurrentCredential } from '../../../decorators/current-credential.decorator';
+import type { RequestCredential } from '../../auth/types/request-credential';
 import { GrepRequestDto } from '../dto/grep-request.dto';
 import { RetrieveRequestDto } from '../dto/retrieve-request.dto';
 import { ExternalDisclosureEnabledGuard } from '../guards/external-disclosure-enabled.guard';
@@ -22,9 +25,13 @@ import { ExternalScopeService } from '../services/external-scope.service';
 import { GrepService } from '../services/grep.service';
 import { RetrievalService } from '../services/retrieval.service';
 
-/** Evidence for external clients such as coding agents (decision 0018); only counts are logged. */
+const tokenProject = (credential: RequestCredential): string | undefined =>
+  credential.kind === 'retrieval' ? credential.projectId : undefined;
+
+/** Evidence for external clients such as coding agents (decision 0018); only counts are logged. A retrieval token sees its own project only. */
 @Controller('retrieve')
 @UseGuards(ExternalDisclosureEnabledGuard)
+@Credentials('main', 'factory', 'retrieval')
 export class RetrieveController {
   private readonly logger = new Logger(RetrieveController.name);
 
@@ -35,8 +42,10 @@ export class RetrieveController {
   ) {}
 
   @Get('scopes')
-  async scopes(): Promise<RetrieveScopesResponse> {
-    const scopes = await this.scope.listScopes();
+  async scopes(
+    @CurrentCredential() credential: RequestCredential,
+  ): Promise<RetrieveScopesResponse> {
+    const scopes = await this.scope.listScopes(tokenProject(credential));
     const sourceCount = scopes.projects.flatMap((p) => p.sources).length;
     this.logger.log(
       `retrieve scopes projects=${scopes.projects.length} sources=${sourceCount}`,
@@ -46,8 +55,14 @@ export class RetrieveController {
 
   @Post()
   @HttpCode(HttpStatus.OK)
-  async retrieve(@Body() body: RetrieveRequestDto): Promise<RetrieveResponse> {
-    const { sourceIds, projectOfSource } = await this.scope.resolve(body);
+  async retrieve(
+    @Body() body: RetrieveRequestDto,
+    @CurrentCredential() credential: RequestCredential,
+  ): Promise<RetrieveResponse> {
+    const { sourceIds, projectOfSource } = await this.scope.resolve(
+      body,
+      tokenProject(credential),
+    );
     const { chunks, candidateCount } =
       sourceIds.length === 0
         ? { chunks: [], candidateCount: 0 }
@@ -71,8 +86,14 @@ export class RetrieveController {
   /** Exhaustive line search in the code repositories of the allowed sources; the pattern is never logged. */
   @Post('grep')
   @HttpCode(HttpStatus.OK)
-  async grep(@Body() body: GrepRequestDto): Promise<GrepResponse> {
-    const { sourceIds, projectOfSource } = await this.scope.resolve(body);
+  async grep(
+    @Body() body: GrepRequestDto,
+    @CurrentCredential() credential: RequestCredential,
+  ): Promise<GrepResponse> {
+    const { sourceIds, projectOfSource } = await this.scope.resolve(
+      body,
+      tokenProject(credential),
+    );
     const outcome = await this.grepService.search({
       pattern: body.pattern,
       mode: body.mode ?? 'exact',

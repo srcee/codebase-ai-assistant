@@ -5,6 +5,9 @@ import { faker } from '@codebase-ai/shared-testing';
 /** The token every test app accepts; unseeded, so assert on this value, never a literal. */
 export const TEST_API_TOKEN = faker.string.alphanumeric(43);
 
+/** The factory credential every test app accepts. */
+export const TEST_FACTORY_TOKEN = faker.string.alphanumeric(43);
+
 export const bearer = (token: string): string => `Bearer ${token}`;
 
 /** A supertest agent that sends the test token on every request. */

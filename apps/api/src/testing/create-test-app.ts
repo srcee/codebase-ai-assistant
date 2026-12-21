@@ -5,7 +5,8 @@ import { testConfig } from '@codebase-ai/server-testing';
 import { AppModule } from '../app/app.module';
 import { configureApp } from '../app/configure-app';
 import { ApiTokenService } from '../app/modules/auth/services/api-token.service';
-import { TEST_API_TOKEN } from './authorized-agent';
+import { FactoryApiTokenService } from '../app/modules/auth/services/factory-api-token.service';
+import { TEST_API_TOKEN, TEST_FACTORY_TOKEN } from './authorized-agent';
 
 export interface TestAppOptions {
   /** Defaults to an empty environment, so no database is configured. */
@@ -25,7 +26,11 @@ export async function createTestApp(
     .overrideProvider(APP_CONFIG)
     .useValue(options.config ?? testConfig())
     .overrideProvider(ApiTokenService)
-    .useValue({ matches: (candidate: string) => candidate === TEST_API_TOKEN });
+    .useValue({ matches: (candidate: string) => candidate === TEST_API_TOKEN })
+    .overrideProvider(FactoryApiTokenService)
+    .useValue({
+      matches: (candidate: string) => candidate === TEST_FACTORY_TOKEN,
+    });
   for (const { provide, useValue } of options.overrides ?? []) {
     builder = builder.overrideProvider(provide).useValue(useValue);
   }

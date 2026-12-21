@@ -157,7 +157,7 @@ describe('RetrieveController', () => {
         .send({ ...body, query: `  ${body.query}  ` })
         .expect(200);
 
-      expect(resolve).toHaveBeenCalledWith(body);
+      expect(resolve).toHaveBeenCalledWith(body, undefined);
       expect(searchWithStats).toHaveBeenCalledWith({
         query: body.query,
         sourceIds,

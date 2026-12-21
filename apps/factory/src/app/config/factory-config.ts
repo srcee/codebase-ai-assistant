@@ -118,7 +118,7 @@ const envSchema = z.object({
   ASSISTANT_API_TOKEN_FILE: z
     .string()
     .min(1)
-    .default('.local/api-token.secret'),
+    .default('.local/factory-api-token.secret'),
   ASSISTANT_API_URL: z
     .url()
     .default('http://127.0.0.1:3000')

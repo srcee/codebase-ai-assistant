@@ -34,7 +34,7 @@ COPY --from=build /workspace/dist/apps/api/package.json /workspace/dist/apps/api
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /workspace/dist/apps/api ./
 # Named volumes copy this ownership on first use; the token file must stay 0600 for uid 1000.
-RUN mkdir -p /run/api-token /data && chown node:node /run/api-token /data && chmod 700 /run/api-token
+RUN mkdir -p /run/api-token /run/factory-api-token /data && chown node:node /run/api-token /run/factory-api-token /data && chmod 700 /run/api-token /run/factory-api-token
 USER node
 CMD ["node", "main.js"]
 
@@ -48,7 +48,7 @@ RUN apt-get update \
 COPY --from=build /workspace/dist/apps/factory/package.json /workspace/dist/apps/factory/package-lock.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /workspace/dist/apps/factory ./
-RUN mkdir -p /run/factory-token /work /run/runner && chown node:node /run/factory-token /work /run/runner && chmod 700 /run/factory-token /run/runner
+RUN mkdir -p /run/factory-token /work /run/runner /run/factory-api-token && chown node:node /run/factory-token /work /run/runner /run/factory-api-token && chmod 700 /run/factory-token /run/runner /run/factory-api-token
 USER node
 CMD ["node", "main.js"]
 
