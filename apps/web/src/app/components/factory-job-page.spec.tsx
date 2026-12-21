@@ -6,6 +6,7 @@ import {
   factoryJobEventFactory,
   factoryJobFactory,
   factoryJobRoundFactory,
+  factoryJobStepCostFactory,
 } from '../../testing/factory-fixtures';
 import { json, mockApi } from '../../testing/mock-api';
 import { render } from '../../testing/render';
@@ -196,5 +197,165 @@ describe('FactoryJobPage', () => {
     render(<FactoryJobPage jobId="missing" onBack={vi.fn()} />);
 
     expect(await screen.findByText('Job not found')).toBeTruthy();
+  });
+
+  describe('Run', () => {
+    it('starts a queued job that is waiting for a human, then reloads it', async () => {
+      const detail = detailFor({ status: 'queued', runRequested: false });
+      let runs = 0;
+      mockApi({
+        [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+          json(200, detail),
+        [`POST /factory-api/factory/jobs/${detail.job.id}/run`]: () => {
+          runs += 1;
+          return json(200, detail.job);
+        },
+      });
+      render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Run' }));
+
+      await waitFor(() => expect(runs).toBe(1));
+    });
+
+    it.each([
+      ['a queued job that was already asked to run', 'queued', true],
+      ['a job that is already working', 'intake', false],
+    ] as const)(
+      'is not offered for %s',
+      async (_name, status, runRequested) => {
+        const detail = detailFor({ status, runRequested });
+        mockApi({
+          [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+            json(200, detail),
+        });
+        render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+        await screen.findByText(
+          `#${detail.job.issueNumber} ${detail.job.issueTitle}`,
+        );
+
+        expect(screen.queryByRole('button', { name: 'Run' })).toBeNull();
+      },
+    );
+  });
+
+  describe('agent results', () => {
+    const intakeBody = JSON.stringify({
+      verdict: 'ACCEPT',
+      summary: 'Add a search page to the web app',
+      risk: 'medium',
+      surfaces: ['ui', 'api'],
+    });
+
+    it('shows the intake verdict, risk, and surfaces instead of raw JSON', async () => {
+      const detail = factoryJobDetailFactory.build({
+        job: factoryJobFactory.build({
+          status: 'spec',
+          risk: 'medium',
+          surfaces: ['ui', 'api'],
+        }),
+        artifacts: [
+          factoryJobArtifactFactory.build({
+            kind: 'intake',
+            verdict: 'ACCEPT',
+            body: intakeBody,
+          }),
+        ],
+      });
+      mockApi({
+        [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+          json(200, detail),
+      });
+      render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+      const intake = await screen.findByLabelText('intake artifact');
+
+      expect(within(intake).getByText('ACCEPT')).toBeTruthy();
+      expect(within(intake).getByText('medium risk')).toBeTruthy();
+      expect(within(intake).getByText('ui')).toBeTruthy();
+      expect(
+        within(intake).getByText('Add a search page to the web app'),
+      ).toBeTruthy();
+      expect(within(intake).queryByText(/"verdict"/)).toBeNull();
+    });
+
+    it('shows the spec with the paths of the evidence it used', async () => {
+      const detail = factoryJobDetailFactory.build({
+        artifacts: [
+          factoryJobArtifactFactory.build({
+            kind: 'spec',
+            verdict: null,
+            body: '# Spec\n\n## Goal\nAdd search\n',
+            evidencePaths: ['src/search.ts', 'docs/search.md'],
+          }),
+        ],
+      });
+      mockApi({
+        [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+          json(200, detail),
+      });
+      render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+      const spec = await screen.findByLabelText('spec artifact');
+
+      expect(within(spec).getByRole('heading', { name: 'Goal' })).toBeTruthy();
+      const evidence = within(spec).getByLabelText('Evidence read');
+      expect(within(evidence).getByText('src/search.ts')).toBeTruthy();
+      expect(within(evidence).getByText('docs/search.md')).toBeTruthy();
+    });
+
+    it('shows the cost of each step with the connection, model, and prompt version', async () => {
+      const detail = factoryJobDetailFactory.build({
+        costUsd: 0.1234,
+        stepCosts: [
+          factoryJobStepCostFactory.build({
+            role: 'intake',
+            connectionId: 'hyperspace-anthropic',
+            model: 'claude-sonnet',
+            promptVersion: 'intake-v1',
+            costUsd: 0.0123,
+            costEstimated: true,
+          }),
+          factoryJobStepCostFactory.build({
+            role: 'spec_writer',
+            connectionId: 'hyperspace-openai',
+            model: 'gpt-4o',
+            promptVersion: 'spec-v1',
+            calls: 2,
+            costUsd: 0.1111,
+          }),
+        ],
+      });
+      mockApi({
+        [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+          json(200, detail),
+      });
+      render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+      const costs = await screen.findByRole('table', { name: 'Cost by step' });
+
+      expect(screen.getByText('Cost $0.1234')).toBeTruthy();
+      expect(within(costs).getByText('Intake')).toBeTruthy();
+      expect(
+        within(costs).getByText('hyperspace-anthropic · claude-sonnet'),
+      ).toBeTruthy();
+      expect(within(costs).getByText('$0.0123 (estimated)')).toBeTruthy();
+      expect(within(costs).getByText('Spec writer')).toBeTruthy();
+      expect(within(costs).getByText('spec-v1')).toBeTruthy();
+      expect(within(costs).getByText('$0.1111')).toBeTruthy();
+    });
+
+    it('says so when no model has been called', async () => {
+      const detail = detailFor({ status: 'queued' });
+      mockApi({
+        [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+          json(200, detail),
+      });
+      render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+      expect(
+        await screen.findByText('No model has been called yet.'),
+      ).toBeTruthy();
+    });
   });
 });

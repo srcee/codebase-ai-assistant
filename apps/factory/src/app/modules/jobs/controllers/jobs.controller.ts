@@ -38,6 +38,12 @@ export class JobsController {
     return this.jobs.get(id);
   }
 
+  @Post('jobs/:id/run')
+  @HttpCode(HttpStatus.OK)
+  run(@Param() { id }: JobIdParam) {
+    return this.jobs.run(id);
+  }
+
   @Post('jobs/:id/pause')
   @HttpCode(HttpStatus.OK)
   pause(@Param() { id }: JobIdParam) {

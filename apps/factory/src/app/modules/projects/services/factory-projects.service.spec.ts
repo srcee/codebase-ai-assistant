@@ -2,11 +2,18 @@ import { faker } from '@codebase-ai/shared-testing';
 import type { RetrieveScopeProject } from '@codebase-ai/contracts';
 import { loadFactoryConfig } from '../../../config/factory-config';
 import { FactoryDatabaseService } from '../../database/database.service';
+import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
 import { FactoryEgressHttpClient } from '../../egress/services/factory-egress-http-client.service';
 import { FactoryProjectNotPublicError } from '../errors/factory-project-not-public.error';
 import { AssistantProjectsService } from './assistant-projects.service';
-import { FactoryProjectsService } from './factory-projects.service';
-import { GitHubClient } from '../types/github-client';
+import {
+  FactoryProjectsService,
+  type FactoryProjectLink,
+} from './factory-projects.service';
+import {
+  GitHubClient,
+  type CollaboratorPermission,
+} from '../types/github-client';
 import type {
   FactoryIssue,
   FactoryIssueDetail,
@@ -16,7 +23,81 @@ class NoopGitHubClient extends GitHubClient {
   repositoryReadable = jest.fn(async () => true);
   getIssue = jest.fn(async (): Promise<FactoryIssueDetail | null> => null);
   listOpenIssues = jest.fn(async (): Promise<FactoryIssue[]> => []);
+  getIssueComments = jest.fn(async () => []);
+  postIssueComment = jest.fn(async () => undefined);
+  removeIssueLabel = jest.fn(async () => undefined);
+  getLabelActor = jest.fn(async (): Promise<string | null> => null);
+  getCollaboratorPermission = jest.fn(
+    async (): Promise<CollaboratorPermission> => 'none',
+  );
 }
+
+describe('FactoryProjectsService label authority', () => {
+  const setup = () => {
+    const config = loadFactoryConfig({
+      GITHUB_COM_TOKEN: faker.string.alphanumeric(40),
+    });
+    const github = new NoopGitHubClient();
+    const projects = new FactoryProjectsService(
+      config,
+      new FactoryDatabaseService(config),
+      new AssistantProjectsService(config, new FactoryEgressHttpClient(config)),
+      github,
+    );
+    const linked = {
+      link: buildLink(faker.string.uuid()) as unknown as FactoryProjectLink,
+      host: config.githubHosts[0],
+    };
+    return { github, projects, linked };
+  };
+
+  it.each(['admin', 'maintain', 'write', 'triage'] as const)(
+    'accepts a label added by someone with %s access',
+    async (permission) => {
+      const { github, projects, linked } = setup();
+      const actor = faker.internet.username();
+      github.getLabelActor.mockResolvedValue(actor);
+      github.getCollaboratorPermission.mockResolvedValue(permission);
+
+      await expect(projects.isLabelAuthorized(linked, 7)).resolves.toBe(true);
+
+      expect(github.getCollaboratorPermission).toHaveBeenCalledWith(
+        linked.host,
+        linked.link.owner,
+        linked.link.repo,
+        actor,
+      );
+    },
+  );
+
+  it.each(['read', 'none'] as const)(
+    'refuses a label added by someone with %s access',
+    async (permission) => {
+      const { github, projects, linked } = setup();
+      github.getLabelActor.mockResolvedValue(faker.internet.username());
+      github.getCollaboratorPermission.mockResolvedValue(permission);
+
+      await expect(projects.isLabelAuthorized(linked, 7)).resolves.toBe(false);
+    },
+  );
+
+  it('refuses when no event names who added the label, without asking for a permission', async () => {
+    const { github, projects, linked } = setup();
+
+    await expect(projects.isLabelAuthorized(linked, 7)).resolves.toBe(false);
+
+    expect(github.getCollaboratorPermission).not.toHaveBeenCalled();
+  });
+
+  it('reports GitHub as unavailable instead of guessing', async () => {
+    const { github, projects, linked } = setup();
+    github.getLabelActor.mockRejectedValue(new FactoryEgressError('network'));
+
+    await expect(projects.isLabelAuthorized(linked, 7)).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+});
 
 describe('FactoryProjectsService privacy checks', () => {
   it('reports the factory unavailable without external disclosure and makes no requests', async () => {

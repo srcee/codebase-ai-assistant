@@ -116,6 +116,7 @@ export const stepLabel = (status: FactoryJobStatus): string =>
 
 const WAIT_LABELS: Record<string, string> = {
   waiting_for_slot: 'Waiting for a job slot',
+  awaiting_run: 'Waiting for Run',
   waiting_for_gate_slot: 'Waiting for a gate slot',
   provider_rate_limited: 'Provider rate limited',
   provider_unavailable: 'Provider unavailable',

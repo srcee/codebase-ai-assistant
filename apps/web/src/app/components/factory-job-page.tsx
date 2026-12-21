@@ -16,6 +16,7 @@ import {
   pauseFactoryJob,
   resumeFactoryJob,
   runFactoryGate,
+  runFactoryJob,
 } from '../api/factory';
 import { errorMessage } from '../api/http';
 import {
@@ -23,8 +24,12 @@ import {
   stepLabel,
   waitReasonLabel,
 } from '../utils/factory-board';
+import { formatUsd } from '../utils/format-usd';
 import { formatBytes } from '../utils/format-bytes';
-import { FactoryMarkdown } from './factory-markdown';
+import {
+  FactoryArtifactBody,
+  FactoryStepCosts,
+} from './factory-job-agent-sections';
 import { FactoryRejectDialog } from './factory-reject-dialog';
 
 const POLL_MS = 5_000;
@@ -101,7 +106,7 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
     );
   }
 
-  const { job, events, rounds, artifacts } = detail;
+  const { job, events, rounds, artifacts, costUsd, stepCosts } = detail;
   const roundNumberOf = (roundId: string | null) =>
     rounds.find((round) => round.id === roundId)?.roundNumber;
 
@@ -135,9 +140,31 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
                 Disk use {formatBytes(job.diskUsageBytes)}
               </Text>
             )}
+            <Badge variant="light" color="teal">
+              Cost {formatUsd(costUsd)}
+            </Badge>
+            {job.risk && (
+              <Badge variant="light" color="orange">
+                {job.risk} risk
+              </Badge>
+            )}
+            {job.surfaces.map((surface) => (
+              <Badge key={surface} variant="outline" color="gray">
+                {surface}
+              </Badge>
+            ))}
           </Group>
         </Stack>
         <Group gap="xs">
+          {job.status === 'queued' && !job.runRequested && (
+            <Button
+              size="xs"
+              loading={busy}
+              onClick={() => void act(() => runFactoryJob(job.id))}
+            >
+              Run
+            </Button>
+          )}
           {job.status === 'build' && (
             <Button
               size="xs"
@@ -188,6 +215,13 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
           )}
         </Group>
       </Group>
+
+      <section>
+        <Title order={4} size="h5" mb="xs">
+          Cost by step
+        </Title>
+        <FactoryStepCosts steps={stepCosts} />
+      </section>
 
       <section>
         <Title order={4} size="h5" mb="xs">
@@ -290,7 +324,7 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
                     : ''}
                   {artifact.verdict ? ` · ${artifact.verdict}` : ''}
                 </Text>
-                <FactoryMarkdown source={artifact.body} />
+                <FactoryArtifactBody artifact={artifact} />
               </Paper>
             ))}
           </Stack>

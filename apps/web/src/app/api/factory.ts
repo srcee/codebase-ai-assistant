@@ -82,6 +82,8 @@ export interface FactoryJob {
   prNumber: number | null;
   roundCount: number;
   diskUsageBytes: number | null;
+  costUsd: number;
+  runRequested: boolean;
   createdAt: string;
   updatedAt: string;
   startedAt: string | null;
@@ -113,7 +115,19 @@ export interface FactoryJobArtifact {
   kind: string;
   verdict: string | null;
   body: string;
+  evidencePaths: string[] | null;
+  filesLikelyTouched: string[] | null;
   createdAt: string;
+}
+
+export interface FactoryJobStepCost {
+  role: string;
+  connectionId: string;
+  model: string;
+  promptVersion: string;
+  calls: number;
+  costUsd: number;
+  costEstimated: boolean;
 }
 
 export interface FactoryJobDetail {
@@ -121,6 +135,45 @@ export interface FactoryJobDetail {
   events: FactoryJobEvent[];
   rounds: FactoryJobRound[];
   artifacts: FactoryJobArtifact[];
+  costUsd: number;
+  stepCosts: FactoryJobStepCost[];
+}
+
+export const FACTORY_AGENT_ROLES = [
+  'intake',
+  'spec_writer',
+  'builder',
+  'reviewer_code',
+  'reviewer_security',
+  'reviewer_ux',
+  'reviewer_ui',
+  'approver',
+] as const;
+export type FactoryAgentRole = (typeof FACTORY_AGENT_ROLES)[number];
+
+export interface FactoryConnectionModel {
+  id: string;
+  pricesPerMillion: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
+  estimated: boolean;
+}
+
+/** A model connection this machine can use for the project; never carries a key or URL. */
+export interface FactoryModelConnection {
+  id: string;
+  label: string;
+  protocol: string;
+  models: FactoryConnectionModel[];
+}
+
+export interface FactoryRoleModel {
+  role: FactoryAgentRole;
+  connectionId: string;
+  model: string;
 }
 
 export interface FactoryProjectSettings {
@@ -131,6 +184,10 @@ export interface FactoryProjectSettings {
   checkEnvironment: Record<string, string>;
   protectedPaths: string[];
   worktreeRetentionHours: number;
+  defaultConnectionId: string | null;
+  defaultModel: string | null;
+  budgetUsd: number | null;
+  autoStart: boolean;
   updatedAt: string | null;
 }
 
@@ -225,6 +282,9 @@ export const createFactoryJob = (
 export const pauseFactoryJob = (jobId: string): Promise<FactoryJob> =>
   request(`${jobPath(jobId)}/pause`, jsonBody('POST'));
 
+export const runFactoryJob = (jobId: string): Promise<FactoryJob> =>
+  request(`${jobPath(jobId)}/run`, jsonBody('POST'));
+
 export const resumeFactoryJob = (jobId: string): Promise<FactoryJob> =>
   request(`${jobPath(jobId)}/resume`, jsonBody('POST'));
 
@@ -252,3 +312,32 @@ export const verifyFactoryProject = (
   projectId: string,
 ): Promise<FactoryVerifyResult> =>
   request(`${projectPath(projectId)}/verify`, jsonBody('POST'));
+
+export const getFactoryConnections = (
+  projectId: string,
+): Promise<FactoryModelConnection[]> =>
+  request(`${projectPath(projectId)}/settings/connections`);
+
+export const getFactoryRoleModels = (
+  projectId: string,
+): Promise<FactoryRoleModel[]> =>
+  request(`${projectPath(projectId)}/settings/role-models`);
+
+export const saveFactoryRoleModel = (
+  projectId: string,
+  role: FactoryAgentRole,
+  input: { connectionId: string; model: string },
+): Promise<FactoryRoleModel[]> =>
+  request(
+    `${projectPath(projectId)}/settings/role-models/${role}`,
+    jsonBody('PUT', input),
+  );
+
+export const clearFactoryRoleModel = (
+  projectId: string,
+  role: FactoryAgentRole,
+): Promise<FactoryRoleModel[]> =>
+  request(
+    `${projectPath(projectId)}/settings/role-models/${role}`,
+    jsonBody('DELETE'),
+  );

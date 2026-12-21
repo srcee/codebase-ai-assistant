@@ -169,6 +169,12 @@ services:
       FACTORY_WORK_DIR: /work
       GITHUB_COM_TOKEN: ${GITHUB_COM_TOKEN:-}
       GITHUB_TOOLS_SAP_TOKEN: ${GITHUB_TOOLS_SAP_TOKEN:-}
+      # Model connections: inside this stack `localhost` is the container, so a proxy on the host needs host.docker.internal.
+      FACTORY_MODEL_CONNECTIONS: ${FACTORY_MODEL_CONNECTIONS:-[]}
+      HYPERSPACE_API_KEY: ${HYPERSPACE_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       FACTORY_DATABASE_URL: postgres://factory:${FACTORY_DB_PASSWORD}@db:5432/factory
     volumes:
       - api-token:/run/api-token:ro

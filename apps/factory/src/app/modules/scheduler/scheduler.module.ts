@@ -5,6 +5,9 @@ import { JobsModule } from '../jobs/jobs.module';
 import { FactoryProjectsModule } from '../projects/factory-projects.module';
 import { ProjectSettingsModule } from '../settings/project-settings.module';
 import { WorkspaceModule } from '../workspace/workspace.module';
+import { AgentsModule } from '../agents/agents.module';
+import { ModelsModule } from '../models/models.module';
+import { AgentPipelineService } from './services/agent-pipeline.service';
 import { SchedulerService } from './services/scheduler.service';
 
 @Module({
@@ -15,7 +18,9 @@ import { SchedulerService } from './services/scheduler.service';
     JobsModule,
     ProjectSettingsModule,
     WorkspaceModule,
+    AgentsModule,
+    ModelsModule,
   ],
-  providers: [SchedulerService],
+  providers: [AgentPipelineService, SchedulerService],
 })
 export class SchedulerModule {}

@@ -3,11 +3,14 @@ import {
   IsArray,
   IsInt,
   IsObject,
+  IsBoolean,
   IsString,
   Matches,
   Max,
   MaxLength,
   Min,
+  IsOptional,
+  IsNumber,
 } from 'class-validator';
 
 export class UpdateProjectSettingsDto {
@@ -38,4 +41,22 @@ export class UpdateProjectSettingsDto {
   @Min(0)
   @Max(720)
   worktreeRetentionHours!: number;
+
+  @IsOptional()
+  @IsString()
+  defaultConnectionId?: string | null;
+
+  @IsOptional()
+  @IsString()
+  defaultModel?: string | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(1000000)
+  budgetUsd?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  autoStart?: boolean;
 }

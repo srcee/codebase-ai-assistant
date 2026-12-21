@@ -9,6 +9,7 @@ export const gitHubIssueWireSchema = z.object({
     .array(z.union([z.string(), z.object({ name: z.string().optional() })]))
     .optional(),
   updated_at: z.string(),
+  body: z.string().nullish(),
   pull_request: z.unknown().optional(),
 });
 

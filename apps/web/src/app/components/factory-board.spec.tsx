@@ -89,6 +89,57 @@ describe('FactoryBoard', () => {
     ).toBeTruthy();
   });
 
+  it('offers Run on a queued card that waits for it, and runs the job', async () => {
+    const waiting = factoryJobFactory.build({
+      status: 'queued',
+      issueNumber: 9201,
+      waitReason: 'awaiting_run',
+    });
+    const slotted = factoryJobFactory.build({
+      status: 'queued',
+      issueNumber: 9202,
+      waitReason: 'waiting_for_slot',
+    });
+    let ran = '';
+    mockApi({
+      [`POST /factory-api/factory/jobs/${waiting.id}/run`]: () => {
+        ran = waiting.id;
+        return json(200, waiting);
+      },
+    });
+    const props = handlers();
+    render(<FactoryBoard {...props} issues={[]} jobs={[waiting, slotted]} />);
+
+    expect(within(column('Queued')).getByText('Waiting for Run')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Run issue #9202' }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run issue #9201' }));
+
+    await waitFor(() => expect(ran).toBe(waiting.id));
+    await waitFor(() => expect(props.onChanged).toHaveBeenCalled());
+  });
+
+  it('shows the cost so far on a card, and nothing for a job that has not spent anything', () => {
+    const spent = factoryJobFactory.build({
+      status: 'spec',
+      issueNumber: 9101,
+      costUsd: 0.0456,
+    });
+    const free = factoryJobFactory.build({
+      status: 'queued',
+      issueNumber: 9102,
+      costUsd: 0,
+    });
+    mockApi({});
+    render(<FactoryBoard {...handlers()} issues={[]} jobs={[spent, free]} />);
+
+    expect(
+      within(column('Spec')).getByLabelText('Cost so far').textContent,
+    ).toBe('$0.0456');
+    expect(within(column('Queued')).queryByLabelText('Cost so far')).toBeNull();
+  });
+
   it('creates a job when a backlog card is dropped on Queued', async () => {
     const issue = factoryIssueFactory.build();
     let body: unknown;

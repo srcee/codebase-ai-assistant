@@ -18,6 +18,6 @@ import { GitHubClient } from './types/github-client';
     GitHubRestAdapter,
     { provide: GitHubClient, useExisting: GitHubRestAdapter },
   ],
-  exports: [AssistantProjectsService, FactoryProjectsService],
+  exports: [AssistantProjectsService, FactoryProjectsService, GitHubClient],
 })
 export class FactoryProjectsModule {}

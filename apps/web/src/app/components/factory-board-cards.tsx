@@ -7,6 +7,7 @@ import {
   stepLabel,
   waitReasonLabel,
 } from '../utils/factory-board';
+import { formatUsd } from '../utils/format-usd';
 import { formatDuration } from '../utils/format-duration';
 import classes from './factory-board.module.css';
 
@@ -70,6 +71,7 @@ interface FactoryJobCardProps extends DragHandlers {
   job: FactoryJob;
   now: number;
   onOpen: () => void;
+  onRun: () => void;
   onReject: () => void;
 }
 
@@ -77,6 +79,7 @@ export function FactoryJobCard({
   job,
   now,
   onOpen,
+  onRun,
   onReject,
   onDragStart,
   onDragEnd,
@@ -114,11 +117,28 @@ export function FactoryJobCard({
         <Text size="xs" c="dimmed">
           {formatDuration(ended - started)}
         </Text>
+        {job.costUsd > 0 && (
+          <Text size="xs" c="dimmed" aria-label="Cost so far">
+            {formatUsd(job.costUsd)}
+          </Text>
+        )}
       </Group>
       {job.waitReason && (
         <Text size="xs" c="dimmed" mt={2}>
           {waitReasonLabel(job.waitReason)}
         </Text>
+      )}
+      {job.status === 'queued' && job.waitReason === 'awaiting_run' && (
+        <Button
+          mt={4}
+          mr={4}
+          size="compact-xs"
+          variant="light"
+          aria-label={`Run issue #${job.issueNumber}`}
+          onClick={onRun}
+        >
+          Run
+        </Button>
       )}
       {active && (
         <Button

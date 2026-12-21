@@ -26,6 +26,7 @@ export const TERMINAL_JOB_STATUSES = [
 
 export const WAIT_REASONS = [
   'waiting_for_slot',
+  'awaiting_run',
   'waiting_for_gate_slot',
   'provider_rate_limited',
   'provider_unavailable',
@@ -51,14 +52,21 @@ export const AGENT_ROLES = [
   'reviewer_ui',
   'approver',
 ] as const;
+export type AgentRole = (typeof AGENT_ROLES)[number];
 export const JOB_ACTORS = ['human', 'system', ...AGENT_ROLES] as const;
 export type JobActor = (typeof JOB_ACTORS)[number];
 
 export const GATE_RESULTS = ['pass', 'fail', 'error'] as const;
 export type GateResult = (typeof GATE_RESULTS)[number];
 
-export const ARTIFACT_KINDS = ['checks'] as const;
+export const ARTIFACT_KINDS = ['checks', 'intake', 'spec'] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+export const INTAKE_VERDICTS = ['ACCEPT', 'NEEDS_INFO', 'REJECT'] as const;
+export type IntakeVerdict = (typeof INTAKE_VERDICTS)[number];
+
+export const USAGE_OUTCOMES = ['ok', 'error', 'rate_limited'] as const;
+export type UsageOutcome = (typeof USAGE_OUTCOMES)[number];
 
 export const quoteList = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(', ');

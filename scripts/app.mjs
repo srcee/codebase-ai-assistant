@@ -59,6 +59,11 @@ function writeApiEnvFile(content) {
     'ASSISTANT_API_URL',
     'GITHUB_COM_TOKEN',
     'GITHUB_TOOLS_SAP_TOKEN',
+    'FACTORY_MODEL_CONNECTIONS',
+    'HYPERSPACE_API_KEY',
+    'ANTHROPIC_API_KEY',
+    'OPENAI_API_KEY',
+    'OPENROUTER_API_KEY',
   ]);
   const filtered = content
     .split(/\r?\n/)

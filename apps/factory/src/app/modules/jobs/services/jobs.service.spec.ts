@@ -1,7 +1,12 @@
 import { eq } from 'drizzle-orm';
 import { faker } from '@codebase-ai/shared-testing';
 import { factoryJobs } from '../../../database/schema/factory-jobs/table';
-import { jobInsertFactory } from '../../../../testing/factories/job.factory';
+import { factoryArtifacts } from '../../../database/schema/factory-artifacts/table';
+import { factoryUsage } from '../../../database/schema/factory-usage/table';
+import {
+  jobInsertFactory,
+  usageInsertFactory,
+} from '../../../../testing/factories/job.factory';
 import { describeWithFactoryDatabase } from '../../../../testing/factory-test-database';
 import { FactoryProjectNotPublicError } from '../../projects/errors/factory-project-not-public.error';
 import type {
@@ -17,6 +22,7 @@ import { RunningWorkRegistry } from './running-work-registry.service';
 describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
   const projectId = faker.string.uuid();
   let isPublic = true;
+  let labelAuthorized = true;
   let issue: FactoryIssueDetail | null;
 
   const issueFor = (overrides: Partial<FactoryIssueDetail> = {}) => ({
@@ -45,6 +51,7 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
         };
       }),
       issue: jest.fn(async () => issue),
+      isLabelAuthorized: jest.fn(async () => labelAuthorized),
     };
     const running = new RunningWorkRegistry();
     const service = new JobsService(
@@ -85,6 +92,7 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
 
   beforeEach(() => {
     isPublic = true;
+    labelAuthorized = true;
     issue = issueFor();
   });
 
@@ -150,6 +158,75 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
       expect(projects.issue).not.toHaveBeenCalled();
       expect(await database().db.select().from(factoryJobs)).toEqual([]);
     });
+
+    it('refuses an issue whose label was added by someone without triage access', async () => {
+      labelAuthorized = false;
+      const { service } = build();
+
+      await expect(service.create(projectId, 7)).rejects.toMatchObject({
+        status: 422,
+      });
+      expect(await database().db.select().from(factoryJobs)).toEqual([]);
+    });
+  });
+
+  describe('run', () => {
+    it('records the request on a queued job and keeps it queued', async () => {
+      const { service } = build();
+      const job = await seed('queued');
+
+      const requested = await service.run(job.id);
+      const detail = await service.get(job.id);
+
+      expect(requested.status).toBe('queued');
+      expect((await stored(job.id)).runRequestedAt).toBeInstanceOf(Date);
+      expect(detail.events.at(-1)).toMatchObject({
+        actor: 'human',
+        reasonCode: 'run_requested',
+      });
+    });
+
+    it('takes a job that waits for Run back to waiting for a slot', async () => {
+      const { service } = build();
+      const [job] = await database()
+        .db.insert(factoryJobs)
+        .values(
+          jobInsertFactory.build({ projectId, waitReason: 'awaiting_run' }),
+        )
+        .returning();
+
+      const requested = await service.run(job.id);
+
+      expect(requested).toMatchObject({
+        status: 'queued',
+        waitReason: 'waiting_for_slot',
+      });
+    });
+
+    it('refuses a job that is not queued, and a second request in a row', async () => {
+      const { service } = build();
+      const working = await seed('build');
+      const queued = await seed('queued');
+      await service.run(queued.id);
+
+      await expect(service.run(working.id)).rejects.toMatchObject({
+        status: 409,
+      });
+      await expect(service.run(queued.id)).rejects.toMatchObject({
+        status: 409,
+      });
+    });
+
+    it('refuses a project that is no longer public', async () => {
+      const { service } = build();
+      const job = await seed('queued');
+      isPublic = false;
+
+      await expect(service.run(job.id)).rejects.toBeInstanceOf(
+        FactoryProjectNotPublicError,
+      );
+      expect((await stored(job.id)).runRequestedAt).toBeNull();
+    });
   });
 
   describe('reading', () => {
@@ -183,6 +260,67 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
       ).rejects.toMatchObject({
         status: 404,
       });
+    });
+
+    it('reports the cost of a job, in total and per step, from the usage ledger', async () => {
+      const { service } = build();
+      const job = await seed('build');
+      const other = await seed('queued');
+      const usage = (
+        jobId: string,
+        role: 'intake' | 'spec_writer',
+        cost: string,
+      ) => usageInsertFactory.build({ projectId, jobId, role, cost });
+      await database()
+        .db.insert(factoryUsage)
+        .values([
+          usage(job.id, 'intake', '0.100000'),
+          usage(job.id, 'spec_writer', '0.250000'),
+          usage(job.id, 'spec_writer', '0.050000'),
+          usage(other.id, 'intake', '9.000000'),
+        ]);
+      await database()
+        .db.insert(factoryArtifacts)
+        .values({
+          jobId: job.id,
+          kind: 'spec',
+          body: '# Spec',
+          evidencePaths: ['src/a.ts'],
+          filesLikelyTouched: ['src/b.ts'],
+        });
+
+      const detail = await service.get(job.id);
+      const [listed] = (await service.list(projectId)).filter(
+        (candidate) => candidate.id === job.id,
+      );
+
+      expect(detail.costUsd).toBeCloseTo(0.4, 6);
+      expect(detail.job.costUsd).toBeCloseTo(0.4, 6);
+      expect(listed.costUsd).toBeCloseTo(0.4, 6);
+      expect(
+        detail.stepCosts.map(({ role, calls, costUsd }) => ({
+          role,
+          calls,
+          costUsd: Number(costUsd.toFixed(6)),
+        })),
+      ).toEqual([
+        { role: 'intake', calls: 1, costUsd: 0.1 },
+        { role: 'spec_writer', calls: 2, costUsd: 0.3 },
+      ]);
+      expect(detail.artifacts[0]).toMatchObject({
+        evidencePaths: ['src/a.ts'],
+        filesLikelyTouched: ['src/b.ts'],
+      });
+    });
+
+    it('reports zero cost for a job with no calls', async () => {
+      const { service } = build();
+      const job = await seed('queued');
+
+      const detail = await service.get(job.id);
+
+      expect(detail.costUsd).toBe(0);
+      expect(detail.stepCosts).toEqual([]);
     });
   });
 

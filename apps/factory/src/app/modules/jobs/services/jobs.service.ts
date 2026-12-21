@@ -33,6 +33,11 @@ export class JobsService {
         'Issue does not have the factory label',
       );
     }
+    if (!(await this.projects.isLabelAuthorized(linked, issueNumber))) {
+      throw new UnprocessableEntityException(
+        'The factory label was not added by someone with triage or write access',
+      );
+    }
     const job = await this.lifecycle.open({
       projectId,
       issueNumber,
@@ -51,6 +56,22 @@ export class JobsService {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
     return this.queries.detail(job);
+  }
+
+  /** Lets a queued job start even when the project's autoStart is off; limits still apply. */
+  async run(jobId: string): Promise<JobResponse> {
+    const job = await this.queries.require(jobId);
+    await this.projects.requirePublic(job.projectId);
+    if (job.status !== 'queued') throw new JobStateConflictError();
+    const updated = await this.lifecycle.transition(jobId, {
+      to: 'queued',
+      waitReason: 'waiting_for_slot',
+      actor: 'human',
+      reasonCode: 'run_requested',
+      expectedStatus: 'queued',
+      patch: { runRequestedAt: new Date() },
+    });
+    return this.queries.respond(updated);
   }
 
   async pause(jobId: string): Promise<JobResponse> {
@@ -77,6 +98,7 @@ export class JobsService {
       actor: 'human',
       reasonCode: 'resumed',
       expectedStatus: 'paused',
+      patch: { runRequestedAt: new Date() },
     });
     return this.queries.respond(updated);
   }
