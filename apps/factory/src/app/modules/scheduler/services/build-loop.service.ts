@@ -12,6 +12,7 @@ import type {
   WaitReason,
 } from '../../../database/schema/shared/values';
 import { BudgetReachedError } from '../../agents/errors/budget-reached.error';
+import { InvalidAgentOutputError } from '../../agents/errors/invalid-agent-output.error';
 import { ProjectNotPublicError } from '../../agents/errors/project-not-public.error';
 import { BuilderService } from '../../agents/services/builder.service';
 import { FactoryDatabaseService } from '../../database/database.service';
@@ -217,6 +218,19 @@ export class BuildLoopService {
         signal,
       });
       if (outcome.aborted || signal.aborted) return false;
+      // Code run in the worktree shares the clone's refs; fetching puts the remote-tracking base back.
+      await this.refreshBase(job, linked);
+      if (outcome.exit === 'policy_violation') {
+        await this.finishRound(round);
+        return false;
+      }
+      if (
+        trigger === 'conflict' &&
+        !(await this.branches.isBasedOnBase(job.worktreePath, link.baseBranch))
+      ) {
+        await this.finishRound(round);
+        return false;
+      }
       if (outcome.exit === 'timeout' || outcome.exit === 'max_turns') {
         await this.finishRound(round);
         await this.stop(
@@ -259,6 +273,7 @@ export class BuildLoopService {
       .orderBy(asc(factoryRounds.roundNumber));
     const round = rounds.at(-1);
     if (!round || round.gateResult !== 'pass') return;
+    await this.refreshBase(job, linked);
     const kinds = this.routing.reviewersFor({
       risk: job.risk,
       surfaces: job.surfaces,
@@ -334,6 +349,19 @@ export class BuildLoopService {
     return { trigger: 'human', findings: violation };
   }
 
+  private refreshBase(
+    job: JobRow,
+    linked: LinkedFactoryProject,
+  ): Promise<void> {
+    const { link, host } = linked;
+    return this.worktrees.refreshBase({
+      projectId: job.projectId,
+      remoteUrl: remoteUrlFor(host, link.owner, link.repo),
+      token: host.token as string,
+      baseBranch: link.baseBranch,
+    });
+  }
+
   private async finishRound(round: RoundRow): Promise<void> {
     await this.database
       .requireDatabase()
@@ -376,6 +404,8 @@ export class BuildLoopService {
       await stop('runner_unavailable', 'runner_unavailable');
     } else if (error instanceof BudgetReachedError) {
       await stop('budget_reached', 'budget_reached');
+    } else if (error instanceof InvalidAgentOutputError) {
+      await stop('provider_unavailable', 'invalid_agent_output');
     } else if (error instanceof ProviderRateLimitedError) {
       await this.move(jobId, status, {
         to: status,

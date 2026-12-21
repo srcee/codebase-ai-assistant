@@ -55,12 +55,37 @@ export class ReviewersService {
     ) {
       throw new BudgetReachedError();
     }
+    const existing = await this.storedVerdicts(round.id);
+    const pending = kinds.filter((kind) => !existing.has(kind));
+    const stored = kinds.flatMap((kind) => {
+      const verdict = existing.get(kind);
+      return verdict ? [{ kind, verdict }] : [];
+    });
+    if (pending.length === 0) return stored;
     const spec = await this.latestSpec(job.id);
     const diff = await this.branches.reviewDiff(
       job.worktreePath,
       baseBranch,
       MAX_DIFF_BYTES,
     );
+    if (diff.truncated) {
+      // A verdict on part of the change would let the rest through unreviewed.
+      const outcomes: ReviewOutcome[] = [];
+      for (const kind of pending) {
+        await this.database
+          .requireDatabase()
+          .insert(factoryArtifacts)
+          .values({
+            jobId: job.id,
+            roundId: round.id,
+            kind: `review_${kind}`,
+            verdict: 'CHANGES',
+            body: `## CHANGES\n\nThe change is larger than the ${MAX_DIFF_BYTES} bytes a reviewer can read, so it was not reviewed. Reduce the change to what the spec needs.\n`,
+          });
+        outcomes.push({ kind, verdict: 'CHANGES' });
+      }
+      return [...stored, ...outcomes];
+    }
     const evidence = await this.agents.retrieveEvidence(
       job.projectId,
       `${job.issueTitle}\n${(round.changedPaths ?? []).join('\n')}`,
@@ -74,9 +99,7 @@ export class ReviewersService {
       { label: 'SPEC', content: spec?.body ?? '' },
       {
         label: 'DIFF',
-        content: diff.truncated
-          ? `${diff.text}\n[the diff was cut at ${MAX_DIFF_BYTES} bytes]`
-          : diff.text,
+        content: diff.text,
       },
       ...evidence.results.map((item, index) => ({
         label: `EVIDENCE ${index + 1}`,
@@ -85,9 +108,29 @@ export class ReviewersService {
       ...memory,
     ]);
 
-    return Promise.all(
-      kinds.map((kind) => this.reviewOne(job, round, kind, quoted)),
+    const fresh = await Promise.all(
+      pending.map((kind) => this.reviewOne(job, round, kind, quoted)),
     );
+    return [...stored, ...fresh];
+  }
+
+  private async storedVerdicts(
+    roundId: string,
+  ): Promise<Map<ReviewKind, ReviewVerdict>> {
+    const rows = await this.database
+      .requireDatabase()
+      .select()
+      .from(factoryArtifacts)
+      .where(eq(factoryArtifacts.roundId, roundId));
+    const verdicts = new Map<ReviewKind, ReviewVerdict>();
+    for (const row of rows) {
+      if (!row.kind.startsWith('review_') || !row.verdict) continue;
+      verdicts.set(
+        row.kind.slice('review_'.length) as ReviewKind,
+        row.verdict as ReviewVerdict,
+      );
+    }
+    return verdicts;
   }
 
   private async reviewOne(

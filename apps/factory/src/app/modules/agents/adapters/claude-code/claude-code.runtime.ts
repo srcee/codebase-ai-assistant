@@ -47,7 +47,7 @@ export class ClaudeCodeRuntime implements AgentRuntime {
       await writeFile(
         file,
         JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: input.mcp } }),
-        { mode: 0o600 },
+        { mode: 0o600, flag: 'wx' },
       );
       args.push(
         '--mcp-config',

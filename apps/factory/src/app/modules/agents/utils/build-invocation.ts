@@ -1,6 +1,6 @@
 import type { CommandInvocation } from '@codebase-ai/server-command-runner';
 
-const SAFE_ARGUMENT = /^[A-Za-z0-9_@./:\\=,+() -]+$/;
+const SAFE_ARGUMENT = /^[A-Za-z0-9_@./:\\=,+()~ -]+$/;
 
 /**
  * A runtime started by name. Windows cannot start `.cmd` launchers without a shell, so there the command

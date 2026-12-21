@@ -24,6 +24,15 @@ describe('buildInvocation', () => {
     });
   });
 
+  it('accepts Windows short paths with a tilde', () => {
+    expect(
+      buildInvocation('claude', ['C:\\Users\\RUNNER~1\\mcp.json'], 'win32'),
+    ).toEqual({
+      kind: 'shell',
+      command: 'claude C:\\Users\\RUNNER~1\\mcp.json',
+    });
+  });
+
   it.each(['a&b', 'a|b', 'a;b', '$(x)', 'a"b', 'a%PATH%', 'a>b', 'a\nb'])(
     'refuses the argument %j on Windows',
     (argument) => {

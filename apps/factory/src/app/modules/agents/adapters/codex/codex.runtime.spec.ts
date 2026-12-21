@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { faker } from '@codebase-ai/shared-testing';
 import { modelConnectionFactory } from '../../../../../testing/factories/model-connection.factory';
@@ -86,6 +86,7 @@ describe('CodexRuntime', () => {
       [{ spawnFailed: true }, 'error', false],
     ] as const) {
       const runner = new FakeRunner(() => execResult(overrides));
+      rmSync(join(home, '.codex'), { recursive: true, force: true });
       await expect(
         new CodexRuntime(runner).run(input()),
       ).resolves.toMatchObject({

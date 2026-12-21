@@ -166,14 +166,17 @@ export class BuilderService {
       worktreePath,
       input.remoteUrl,
       job.branch,
+      { branchMayBeRewritten: input.trigger === 'conflict' },
     );
     const exit: BuilderExit =
       violations.length > 0 ? 'policy_violation' : run.exitReason;
-    await this.branches.commitAll(
-      worktreePath,
-      `factory: round ${round.roundNumber} for issue #${job.issueNumber}`,
-      { name: this.config.gitAuthorName, email: this.config.gitAuthorEmail },
-    );
+    if (violations.length === 0) {
+      await this.branches.commitAll(
+        worktreePath,
+        `factory: round ${round.roundNumber} for issue #${job.issueNumber}`,
+        { name: this.config.gitAuthorName, email: this.config.gitAuthorEmail },
+      );
+    }
     await this.record(input, run, exit, violations);
     return { exit, aborted: false, violations };
   }
@@ -250,7 +253,7 @@ function buildNotes(
   if (violations.length > 0) {
     lines.push(
       '',
-      `The run changed things outside the job branch (${violations.join(', ')}). The factory restored them.`,
+      `The run changed things outside the job branch (${violations.join(', ')}). The factory restored the refs and the repository config; its work was not committed.`,
     );
   }
   lines.push('', summary.trim() || '_The runtime reported no summary._');

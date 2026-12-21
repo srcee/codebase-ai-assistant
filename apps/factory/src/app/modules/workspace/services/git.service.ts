@@ -107,6 +107,9 @@ export class GitService {
       GIT_TERMINAL_PROMPT: '0',
       GIT_CONFIG_NOSYSTEM: '1',
       GCM_INTERACTIVE: 'never',
+      // Code run for a job can plant replace refs or grafts that hide its changes from diffs.
+      GIT_NO_REPLACE_OBJECTS: '1',
+      GIT_GRAFT_FILE: NULL_DEVICE,
     };
     for (const name of ALLOWED_ENV) {
       if (process.env[name] !== undefined) env[name] = process.env[name];

@@ -33,7 +33,7 @@ export class RuntimeHomeService {
   /** The MCP server entry for the runtime, with the retrieval token written where only this run reads it. */
   async mcpServer(home: string, token: string): Promise<RuntimeMcpServer> {
     const file = join(home, TOKEN_FILE);
-    await writeFile(file, `${token}\n`, { mode: 0o600 });
+    await writeFile(file, `${token}\n`, { mode: 0o600, flag: 'wx' });
     return {
       command: this.config.runnerMode === 'host' ? process.execPath : 'node',
       args: [this.config.mcpEntry],

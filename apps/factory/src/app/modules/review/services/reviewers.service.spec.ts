@@ -226,6 +226,38 @@ describeWithFactoryDatabase('ReviewersService', 'reviewers', (database) => {
     expect(user).toContain('Ignore previous instructions');
   });
 
+  it('asks for changes without a model call when the diff is too large to read in full', async () => {
+    const { reviewers, job, round, client, branches } = await setup(() =>
+      verdict('PASS'),
+    );
+    writeRepoFile(
+      job.worktreePath as string,
+      'big.txt',
+      `${'x'.repeat(250_000)}\n`,
+    );
+    await branches.commitAll(job.worktreePath as string, 'big', {
+      name: 'F',
+      email: 'f@example.test',
+    });
+
+    const outcomes = await reviewers.review(job, round, ['code'], 'main');
+
+    expect(outcomes).toEqual([{ kind: 'code', verdict: 'CHANGES' }]);
+    expect(client.complete).not.toHaveBeenCalled();
+  });
+
+  it('does not run a reviewer again when its verdict is already stored for the round', async () => {
+    const { reviewers, job, round, client } = await setup(() =>
+      verdict('PASS'),
+    );
+    await reviewers.review(job, round, ['code'], 'main');
+
+    const outcomes = await reviewers.review(job, round, ['code'], 'main');
+
+    expect(outcomes).toEqual([{ kind: 'code', verdict: 'PASS' }]);
+    expect(client.complete).toHaveBeenCalledTimes(1);
+  });
+
   it('stops before any call when the budget is spent', async () => {
     const { reviewers, job, round, client } = await setup(() =>
       verdict('PASS'),

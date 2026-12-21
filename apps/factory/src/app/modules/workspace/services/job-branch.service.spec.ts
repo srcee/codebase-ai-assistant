@@ -215,6 +215,40 @@ describe('job branch git operations', () => {
       );
     });
 
+    it('restores the moved refs, a ref outside heads, and HEAD', async () => {
+      const before = await integrity.snapshot(path, remote.path);
+      const repo = worktrees.repoDir(projectId);
+      const mainBefore = git(repo, 'rev-parse', 'refs/heads/main').trim();
+      writeRepoFile(path, 'src/sneaky.ts', 'export {};\n');
+      await branches.commitAll(path, 'work', identity);
+      const head = git(path, 'rev-parse', 'HEAD').trim();
+      git(repo, 'update-ref', 'refs/heads/main', head);
+      git(repo, 'update-ref', 'refs/replace/' + mainBefore, head);
+      git(path, 'checkout', '--detach');
+
+      await verify(before);
+
+      expect(git(repo, 'rev-parse', 'refs/heads/main').trim()).toBe(mainBefore);
+      expect(git(repo, 'for-each-ref', 'refs/replace/').trim()).toBe('');
+      expect(git(path, 'symbolic-ref', 'HEAD').trim()).toBe(
+        `refs/heads/${branch}`,
+      );
+    });
+
+    it('reports a job branch that no longer grows from where the run started', async () => {
+      writeRepoFile(path, 'a.txt', '1');
+      await branches.commitAll(path, 'one', identity);
+      const before = await integrity.snapshot(path, remote.path);
+      git(path, 'reset', '--hard', 'HEAD~1');
+
+      expect(await verify(before)).toContain('branch_rewritten');
+      await expect(
+        integrity.verify(before, path, remote.path, branch, {
+          branchMayBeRewritten: true,
+        }),
+      ).resolves.not.toContain('branch_rewritten');
+    });
+
     it('does not follow a link planted in place of the config', async () => {
       const repo = worktrees.repoDir(projectId);
       const target = join(root, 'victim.txt');

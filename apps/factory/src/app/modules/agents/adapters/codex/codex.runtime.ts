@@ -26,6 +26,7 @@ export class CodexRuntime implements AgentRuntime {
     await mkdir(codexHome, { recursive: true, mode: 0o700 });
     await writeFile(join(codexHome, 'config.toml'), codexConfig(input), {
       mode: 0o600,
+      flag: 'wx',
     });
     const args = ['exec', '--json', '--skip-git-repo-check', '-'];
 
