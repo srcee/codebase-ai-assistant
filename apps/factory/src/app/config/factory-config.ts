@@ -260,6 +260,20 @@ const envSchema = z.object({
     .default(600000),
   FACTORY_RUNNER: z.enum(['container', 'host']).default('container'),
   FACTORY_RUNNER_SOCKET: z.string().min(1).default('/run/runner/runner.sock'),
+  FACTORY_MCP_ENTRY: z.string().min(1).optional(),
+  FACTORY_RUNTIME_OUTPUT_LIMIT_BYTES: z.coerce
+    .number()
+    .int()
+    .min(65536)
+    .max(33554432)
+    .default(8388608),
+  FACTORY_GIT_AUTHOR_NAME: z
+    .string()
+    .min(1)
+    .max(100)
+    .default('Codebase AI Factory'),
+  FACTORY_GIT_AUTHOR_EMAIL: z.email().default('factory@localhost'),
+  FACTORY_WEB_URL: z.url().optional(),
 });
 
 export interface FactoryGitHubHost {
@@ -321,6 +335,13 @@ export interface FactoryConfig {
   /** `host` runs repository code as the factory's own user; `container` sends it to the runner. */
   runnerMode: 'container' | 'host';
   runnerSocketPath: string;
+  /** The MCP server file a coding agent starts, as seen from where it runs. */
+  mcpEntry: string;
+  runtimeOutputLimitBytes: number;
+  gitAuthorName: string;
+  gitAuthorEmail: string;
+  /** Where the web app is served, for the link in a pull request. */
+  webUrl?: string;
 }
 
 export const FACTORY_CONFIG = 'FACTORY_CONFIG';
@@ -392,5 +413,14 @@ export function loadFactoryConfig(
     gitTimeoutMs: value.FACTORY_GIT_TIMEOUT_MS,
     runnerMode: value.FACTORY_RUNNER,
     runnerSocketPath: value.FACTORY_RUNNER_SOCKET,
+    mcpEntry:
+      value.FACTORY_MCP_ENTRY ??
+      (value.FACTORY_RUNNER === 'host'
+        ? resolve('dist/apps/mcp/main.js')
+        : '/opt/mcp/main.js'),
+    runtimeOutputLimitBytes: value.FACTORY_RUNTIME_OUTPUT_LIMIT_BYTES,
+    gitAuthorName: value.FACTORY_GIT_AUTHOR_NAME,
+    gitAuthorEmail: value.FACTORY_GIT_AUTHOR_EMAIL,
+    webUrl: value.FACTORY_WEB_URL,
   };
 }

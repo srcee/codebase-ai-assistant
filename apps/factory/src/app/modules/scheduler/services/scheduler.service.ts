@@ -32,6 +32,7 @@ import type {
   WaitReason,
 } from '../../../database/schema/shared/values';
 import { AgentPipelineService } from './agent-pipeline.service';
+import { BuildLoopService } from './build-loop.service';
 
 const HOUR_MS = 3_600_000;
 const DEFAULT_RETENTION_HOURS = 24;
@@ -62,6 +63,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly worktrees: WorktreeService,
     private readonly jobGate: JobGateService,
     @Optional() private readonly pipeline?: AgentPipelineService,
+    @Optional() private readonly buildLoop?: BuildLoopService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -104,6 +106,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await Promise.allSettled([...this.inFlight]);
     }
     await this.pipeline?.whenIdle();
+    await this.buildLoop?.whenIdle();
     await this.jobGate.whenIdle();
   }
 
@@ -121,6 +124,9 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     const jobs = await this.enforcePrivacy(publicIds);
     await this.startQueued(jobs.filter((job) => publicIds.has(job.projectId)));
     await this.pipeline?.resumeWork(
+      jobs.filter((job) => publicIds.has(job.projectId)),
+    );
+    await this.buildLoop?.resumeWork(
       jobs.filter((job) => publicIds.has(job.projectId)),
     );
     await this.jobGate.dispatchPending();

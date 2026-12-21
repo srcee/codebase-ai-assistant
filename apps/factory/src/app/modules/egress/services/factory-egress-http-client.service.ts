@@ -133,18 +133,110 @@ export class FactoryEgressHttpClient {
   }
 
   async postAssistantJson<T>(path: string, body: unknown): Promise<T> {
+    return this.sendAssistantJson<T>('POST', path, body);
+  }
+
+  async deleteAssistant(path: string): Promise<void> {
+    await this.sendAssistantJson<unknown>('DELETE', path);
+  }
+
+  /** A GitHub write that returns the created object. */
+  async sendGitHubJson<T>(
+    host: FactoryGitHubHost,
+    path: string,
+    method: 'POST' | 'PATCH',
+    body: unknown,
+  ): Promise<T> {
+    const configured = this.availableHost(host);
+    return this.sendJson<T>(
+      this.resolve(configured.apiUrl, path),
+      method,
+      body,
+      configured.token as string,
+    );
+  }
+
+  /** GraphQL lives next to the REST root: `/graphql` on github.com and `/api/graphql` on Enterprise. */
+  async graphqlGitHub<T>(
+    host: FactoryGitHubHost,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<T> {
+    const configured = this.availableHost(host);
+    const api = new URL(configured.apiUrl);
+    const root = api.pathname.replace(/\/+$/, '').replace(/\/v3$/, '');
+    const url = new URL(`${root}/graphql`, api.origin);
+    if (url.protocol !== 'https:') throw new FactoryEgressError('blocked');
+    const response = await this.sendJson<{ data?: T; errors?: unknown[] }>(
+      url,
+      'POST',
+      { query, variables },
+      configured.token as string,
+    );
+    if (!response.data || response.errors?.length) {
+      throw new FactoryEgressError('http', 502);
+    }
+    return response.data;
+  }
+
+  private availableHost(host: FactoryGitHubHost): FactoryGitHubHost {
+    const configured = this.config.githubHosts.find(
+      (candidate) => candidate.id === host.id,
+    );
+    if (!configured?.available || !configured.token) {
+      throw new FactoryEgressError('blocked');
+    }
+    return configured;
+  }
+
+  private async sendAssistantJson<T>(
+    method: 'POST' | 'DELETE',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     const api = new URL(this.config.assistantApiUrl);
     const url = new URL(path.replace(/^\/+/, ''), `${api.origin}/`);
     if (url.origin !== api.origin) throw new FactoryEgressError('blocked');
     const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
     try {
       const response = await fetch(url, {
-        method: 'POST',
+        method,
         redirect: 'error',
         headers: {
           accept: 'application/json',
-          'content-type': 'application/json',
+          ...(body === undefined ? {} : { 'content-type': 'application/json' }),
           authorization: `Bearer ${this.readAssistantToken()}`,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new FactoryEgressError('http', response.status);
+      }
+      if (response.status === 204) return undefined as T;
+      return (await response.json()) as T;
+    } catch (error) {
+      if (error instanceof FactoryEgressError) throw error;
+      throw new FactoryEgressError(signal.aborted ? 'timeout' : 'network');
+    }
+  }
+
+  private async sendJson<T>(
+    url: URL,
+    method: string,
+    body: unknown,
+    token: string,
+  ): Promise<T> {
+    const signal = AbortSignal.timeout(this.config.httpTimeoutMs);
+    try {
+      const response = await fetch(url, {
+        method,
+        redirect: 'error',
+        headers: {
+          accept: 'application/vnd.github+json',
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
         signal,

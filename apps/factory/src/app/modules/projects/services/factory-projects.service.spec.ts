@@ -30,6 +30,14 @@ class NoopGitHubClient extends GitHubClient {
   getCollaboratorPermission = jest.fn(
     async (): Promise<CollaboratorPermission> => 'none',
   );
+  findPullRequest = jest.fn(async () => null);
+  createPullRequest = jest.fn(async () => ({
+    number: 1,
+    nodeId: 'node',
+    url: 'https://example.test/pull/1',
+  }));
+  markPullRequestReady = jest.fn(async () => undefined);
+  addLabels = jest.fn(async () => undefined);
 }
 
 describe('FactoryProjectsService label authority', () => {

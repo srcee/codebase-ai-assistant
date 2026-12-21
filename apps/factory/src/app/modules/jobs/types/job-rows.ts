@@ -20,5 +20,8 @@ export type JobPatch = Partial<
     | 'diskUsageBytes'
     | 'risk'
     | 'surfaces'
+    | 'prNumber'
+    | 'prNodeId'
+    | 'roundLimit'
   >
 >;

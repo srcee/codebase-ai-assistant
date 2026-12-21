@@ -1,5 +1,7 @@
+import type { AgentRole } from '../../../database/schema/shared/values';
+
 export class InvalidAgentOutputError extends Error {
-  constructor(readonly role: 'intake' | 'spec_writer') {
+  constructor(readonly role: AgentRole) {
     super(`The ${role} agent returned invalid output`);
     this.name = 'InvalidAgentOutputError';
   }

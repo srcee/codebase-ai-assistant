@@ -91,6 +91,21 @@ export class JobsService {
   async resume(jobId: string): Promise<JobResponse> {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
+    if (job.status === 'needs_human' && job.roundLimit !== null) {
+      // A job stopped in the build loop continues with a fresh allowance of rounds when it hit the limit.
+      const extra = job.settingsSnapshot?.maxRounds ?? 3;
+      const updated = await this.lifecycle.transition(jobId, {
+        to: 'build',
+        actor: 'human',
+        reasonCode: 'resumed_by_human',
+        expectedStatus: 'needs_human',
+        patch:
+          job.waitReason === 'round_limit'
+            ? { roundLimit: job.roundLimit + extra }
+            : undefined,
+      });
+      return this.queries.respond(updated);
+    }
     if (job.status !== 'paused') throw new JobStateConflictError();
     const updated = await this.lifecycle.transition(jobId, {
       to: 'queued',
