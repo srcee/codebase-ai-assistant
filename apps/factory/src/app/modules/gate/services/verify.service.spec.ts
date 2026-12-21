@@ -5,6 +5,7 @@ import { FactoryProjectNotPublicError } from '../../projects/errors/factory-proj
 import type { FactoryProjectsService } from '../../projects/services/factory-projects.service';
 import type { ProjectSettingsService } from '../../settings/services/project-settings.service';
 import { DEFAULT_PROJECT_SETTINGS } from '../../settings/types/project-settings';
+import { HostRunnerAdapter } from '../../runner/adapters/host/host-runner.adapter';
 import type { WorktreeService } from '../../workspace/services/worktree.service';
 import { GateSlotService } from './gate-slot.service';
 import { GateService } from './gate.service';
@@ -58,7 +59,7 @@ describe('VerifyService', () => {
       settings as unknown as ProjectSettingsService,
       worktrees as unknown as WorktreeService,
       slots,
-      new GateService(config),
+      new GateService(config, new HostRunnerAdapter()),
     );
     return { service, worktrees, slots };
   };

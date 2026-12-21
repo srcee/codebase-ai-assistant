@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   FACTORY_CONFIG,
@@ -9,6 +10,7 @@ import {
 import { GitCommandError } from '../errors/git-command.error';
 
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+const NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 
 const ALLOWED_ENV = [
   'PATH',
@@ -33,22 +35,38 @@ export interface GitRunOptions {
   cwd?: string;
   /** Host token for network commands; it only ever lives in the child's environment. */
   token?: string;
+  /**
+   * Run inside a job worktree. The git directories are named explicitly, so the `.git` file that code
+   * in the worktree can rewrite is never followed.
+   */
+  worktree?: { repo: string; path: string };
 }
 
 @Injectable()
 export class GitService {
-  private askpassPath?: string;
+  private askpassPath?: Promise<string>;
 
   constructor(@Inject(FACTORY_CONFIG) private readonly config: FactoryConfig) {}
 
   async run(args: string[], options: GitRunOptions = {}): Promise<string> {
-    const env = await this.environment(options.token);
+    const env = await this.environment(options);
+    const cwd = options.worktree?.path ?? options.cwd;
     return new Promise((resolve, reject) => {
       execFile(
         'git',
-        ['-c', 'credential.helper=', '-c', 'core.hooksPath=', ...args],
+        [
+          '-c',
+          'credential.helper=',
+          '-c',
+          `core.hooksPath=${NULL_DEVICE}`,
+          '-c',
+          'core.fsmonitor=false',
+          '-c',
+          'core.untrackedCache=false',
+          ...args,
+        ],
         {
-          cwd: options.cwd,
+          cwd,
           env,
           encoding: 'utf8',
           maxBuffer: MAX_OUTPUT_BYTES,
@@ -76,30 +94,48 @@ export class GitService {
     });
   }
 
-  private async environment(token?: string): Promise<NodeJS.ProcessEnv> {
+  /** The askpass script lives outside the work directory, which code run for a job can write to. */
+  askpassScriptPath(): Promise<string> {
+    this.askpassPath ??= this.writeAskpass();
+    return this.askpassPath;
+  }
+
+  private async environment(
+    options: GitRunOptions,
+  ): Promise<NodeJS.ProcessEnv> {
     const env: NodeJS.ProcessEnv = {
       GIT_TERMINAL_PROMPT: '0',
       GIT_CONFIG_NOSYSTEM: '1',
       GCM_INTERACTIVE: 'never',
+      // Code run for a job can plant replace refs or grafts that hide its changes from diffs.
+      GIT_NO_REPLACE_OBJECTS: '1',
+      GIT_GRAFT_FILE: NULL_DEVICE,
     };
     for (const name of ALLOWED_ENV) {
       if (process.env[name] !== undefined) env[name] = process.env[name];
     }
-    if (token) {
-      env['GIT_ASKPASS'] = await this.askpass();
-      env['FACTORY_GIT_TOKEN'] = token;
+    if (options.worktree) {
+      const common = join(options.worktree.repo, '.git');
+      env['GIT_COMMON_DIR'] = common;
+      env['GIT_DIR'] = join(
+        common,
+        'worktrees',
+        basename(options.worktree.path),
+      );
+      env['GIT_WORK_TREE'] = options.worktree.path;
+    }
+    if (options.token) {
+      env['GIT_ASKPASS'] = await this.askpassScriptPath();
+      env['FACTORY_GIT_TOKEN'] = options.token;
     }
     return env;
   }
 
-  private async askpass(): Promise<string> {
-    if (!this.askpassPath) {
-      await mkdir(this.config.workDir, { recursive: true });
-      const path = join(this.config.workDir, 'git-askpass.sh');
-      await writeFile(path, ASKPASS_SCRIPT, { mode: 0o700 });
-      await chmod(path, 0o700);
-      this.askpassPath = path;
-    }
-    return this.askpassPath;
+  private async writeAskpass(): Promise<string> {
+    const directory = await mkdtemp(join(tmpdir(), 'factory-askpass-'));
+    const path = join(directory, 'askpass.sh');
+    await writeFile(path, ASKPASS_SCRIPT, { mode: 0o700 });
+    await chmod(path, 0o700);
+    return path;
   }
 }

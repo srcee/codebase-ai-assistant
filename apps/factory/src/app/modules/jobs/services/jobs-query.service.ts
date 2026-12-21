@@ -97,7 +97,7 @@ export class JobsQueryService {
     return new Map(rows.map((row) => [row.jobId as string, Number(row.cost)]));
   }
 
-  async detail(job: JobRow): Promise<JobDetailResponse> {
+  async detail(job: JobRow): Promise<Omit<JobDetailResponse, 'prUrl'>> {
     const db = this.database.requireDatabase();
     const [events, rounds, artifacts, usage] = await Promise.all([
       db

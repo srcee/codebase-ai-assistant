@@ -1,4 +1,5 @@
 import { Logger, type INestApplication } from '@nestjs/common';
+import request from 'supertest';
 import type {
   PrivacyMode,
   RetrieveResponse,
@@ -23,8 +24,9 @@ import {
   CANARY_SHAREABLE_SOURCE,
   faker,
 } from '@codebase-ai/shared-testing';
-import { authorizedAgent } from '../../../testing/authorized-agent';
+import { authorizedAgent, bearer } from '../../../testing/authorized-agent';
 import { createTestApp } from '../../../testing/create-test-app';
+import { RetrievalTokenService } from '../auth/services/retrieval-token.service';
 import { EmbeddingsService } from '../embeddings/services/embeddings.service';
 import { EMBEDDING_PORT } from '../inference/types/embedding-port';
 import { searchTermsFor } from '../ingestion/utils/identifier-terms';
@@ -459,6 +461,94 @@ describeWithDatabase('external retrieval routes', (baseUrl) => {
       const response = await api().get('/retrieve/scopes').expect(200);
 
       expect(response.body).toEqual({ projects: [] });
+    });
+  });
+
+  describe('with a retrieval token', () => {
+    const tokenAgent = (token: string) => ({
+      get: (path: string) =>
+        request(app.getHttpServer())
+          .get(path)
+          .set('Authorization', bearer(token)),
+      post: (path: string) =>
+        request(app.getHttpServer())
+          .post(path)
+          .set('Authorization', bearer(token)),
+    });
+    const tokenFor = (projectId: string) =>
+      app.get(RetrievalTokenService, { strict: false }).issue(projectId, 600)
+        .token;
+
+    it('lists and searches only its own project', async () => {
+      const { project: own, source: ownSource } = await seed(
+        'shareable',
+        CANARY_SHAREABLE_SOURCE,
+      );
+      const { project: other } = await seed(
+        'shareable',
+        CANARY_SHAREABLE_SOURCE,
+      );
+      const agent = tokenAgent(tokenFor(own.id));
+
+      const scopes = await agent.get('/retrieve/scopes').expect(200);
+      const found = await agent
+        .post('/retrieve')
+        .send({ query: QUERY })
+        .expect(200);
+
+      expect((scopes.body as RetrieveScopesResponse).projects).toEqual([
+        {
+          id: own.id,
+          name: own.name,
+          sources: [
+            { id: ownSource.id, name: ownSource.name, kind: 'code_repository' },
+          ],
+        },
+      ]);
+      expect(
+        (found.body as RetrieveResponse).results.map((r) => r.projectId),
+      ).toEqual([own.id]);
+      assertNotLeaked(found.body, other.name, other.id);
+    });
+
+    it('is refused another project, whether public or private, with the sharing message', async () => {
+      const { project: own } = await seed('shareable', CANARY_SHAREABLE_SOURCE);
+      const { project: other, source: otherSource } = await seed(
+        'shareable',
+        CANARY_SHAREABLE_SOURCE,
+      );
+      const { project: hidden } = await seed('local', CANARY_LOCAL_SOURCE);
+      const agent = tokenAgent(tokenFor(own.id));
+
+      for (const projectId of [other.id, hidden.id]) {
+        const response = await agent
+          .post('/retrieve')
+          .send({ query: QUERY, projectId })
+          .expect(403);
+        expect(response.body).toMatchObject({ message: NOT_SHAREABLE_MESSAGE });
+      }
+      await agent
+        .post('/retrieve/grep')
+        .send({ pattern: QUERY, projectId: other.id })
+        .expect(403);
+      await agent
+        .post('/retrieve')
+        .send({ query: QUERY, projectId: own.id, sourceIds: [otherSource.id] })
+        .expect(403);
+    });
+
+    it('stops working once its project turns private', async () => {
+      const { project } = await seed('shareable', CANARY_SHAREABLE_SOURCE);
+      const agent = tokenAgent(tokenFor(project.id));
+      await api()
+        .put(`/projects/${project.id}/privacy-mode`)
+        .send({ mode: 'local' })
+        .expect(200);
+
+      await agent.post('/retrieve').send({ query: QUERY }).expect(403);
+      const scopes = await agent.get('/retrieve/scopes').expect(200);
+
+      expect(scopes.body).toEqual({ projects: [] });
     });
   });
 });

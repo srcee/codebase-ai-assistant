@@ -35,7 +35,12 @@ export interface JobEventResponse {
 export interface JobRoundResponse {
   id: string;
   roundNumber: number;
+  /** Why the round started: initial, gate_failed, changes, conflict, or human. */
+  trigger: string;
   gateResult: string | null;
+  builderExit: string | null;
+  headSha: string | null;
+  diffStats: { files: number; additions: number; deletions: number } | null;
   startedAt: string;
   finishedAt: string | null;
 }
@@ -64,6 +69,8 @@ export interface JobStepCostResponse {
 
 export interface JobDetailResponse {
   job: JobResponse;
+  /** The job's pull request on its host; null until one is opened. */
+  prUrl: string | null;
   events: JobEventResponse[];
   rounds: JobRoundResponse[];
   artifacts: JobArtifactResponse[];

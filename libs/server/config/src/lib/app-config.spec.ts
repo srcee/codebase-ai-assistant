@@ -14,6 +14,7 @@ describe('loadConfig', () => {
       host: '127.0.0.1',
       port: 3000,
       tokenFile: resolve('.local/api-token.secret'),
+      factoryTokenFile: resolve('.local/factory-api-token.secret'),
     });
     expect(config.allowedRepoRoots).toEqual([homedir()]);
     expect(config.allowedDocumentRoots).toEqual([homedir()]);

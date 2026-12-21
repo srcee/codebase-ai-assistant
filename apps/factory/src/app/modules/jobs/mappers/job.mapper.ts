@@ -56,7 +56,11 @@ export const toEventResponse = (event: JobEventRow): JobEventResponse => ({
 export const toRoundResponse = (round: RoundRow): JobRoundResponse => ({
   id: round.id,
   roundNumber: round.roundNumber,
+  trigger: round.trigger,
   gateResult: round.gateResult,
+  builderExit: round.builderExit,
+  headSha: round.headSha,
+  diffStats: round.diffStats,
   startedAt: round.startedAt.toISOString(),
   finishedAt: iso(round.finishedAt),
 });

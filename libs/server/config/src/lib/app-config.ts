@@ -67,6 +67,10 @@ const envSchema = z
     API_HOST: z.string().min(1).default('127.0.0.1'),
     API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     API_TOKEN_FILE: z.string().min(1).default('.local/api-token.secret'),
+    FACTORY_API_TOKEN_FILE: z
+      .string()
+      .min(1)
+      .default('.local/factory-api-token.secret'),
     LOG_LEVEL: z.enum(LOG_LEVELS).default('log'),
     LOG_FORMAT: z.enum(LOG_FORMATS).default('text'),
     DATABASE_URL: z.url().optional(),
@@ -298,7 +302,13 @@ const envSchema = z
   });
 
 export interface AppConfig {
-  api: { host: string; port: number; tokenFile: string };
+  api: {
+    host: string;
+    port: number;
+    tokenFile: string;
+    /** The factory's own credential: retrieval routes and retrieval token minting only. */
+    factoryTokenFile: string;
+  };
   logging: { level: LogLevel; format: LogFormat };
   databaseUrl?: string;
   database: DatabaseConfig;
@@ -456,6 +466,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       host: e.API_HOST,
       port: e.API_PORT,
       tokenFile: resolve(e.API_TOKEN_FILE),
+      factoryTokenFile: resolve(e.FACTORY_API_TOKEN_FILE),
     },
     logging: { level: e.LOG_LEVEL, format: e.LOG_FORMAT },
     databaseUrl: e.DATABASE_URL,

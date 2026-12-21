@@ -36,6 +36,8 @@ export const WAIT_REASONS = [
   'round_limit',
   'project_not_public',
   'paused_by_human',
+  'runtime_limit',
+  'runner_unavailable',
 ] as const;
 export type WaitReason = (typeof WAIT_REASONS)[number];
 
@@ -59,8 +61,44 @@ export type JobActor = (typeof JOB_ACTORS)[number];
 export const GATE_RESULTS = ['pass', 'fail', 'error'] as const;
 export type GateResult = (typeof GATE_RESULTS)[number];
 
-export const ARTIFACT_KINDS = ['checks', 'intake', 'spec'] as const;
+export const ARTIFACT_KINDS = [
+  'checks',
+  'intake',
+  'spec',
+  'build_notes',
+  'review_code',
+  'review_security',
+  'review_ux',
+  'review_ui',
+] as const;
 export type ArtifactKind = (typeof ARTIFACT_KINDS)[number];
+
+export const REVIEW_KINDS = ['code', 'security', 'ux', 'ui'] as const;
+export type ReviewKind = (typeof REVIEW_KINDS)[number];
+
+export const REVIEW_VERDICTS = ['PASS', 'CHANGES'] as const;
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+
+export const ROUND_TRIGGERS = [
+  'initial',
+  'gate_failed',
+  'changes',
+  'conflict',
+  'human',
+] as const;
+export type RoundTrigger = (typeof ROUND_TRIGGERS)[number];
+
+export const BUILDER_EXITS = [
+  'completed',
+  'max_turns',
+  'timeout',
+  'error',
+  'policy_violation',
+] as const;
+export type BuilderExit = (typeof BUILDER_EXITS)[number];
+
+export const AGENT_RUNTIMES = ['claude-code', 'codex'] as const;
+export type AgentRuntimeId = (typeof AGENT_RUNTIMES)[number];
 
 export const INTAKE_VERDICTS = ['ACCEPT', 'NEEDS_INFO', 'REJECT'] as const;
 export type IntakeVerdict = (typeof INTAKE_VERDICTS)[number];

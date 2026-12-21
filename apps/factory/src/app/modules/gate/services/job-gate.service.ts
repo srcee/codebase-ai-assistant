@@ -1,11 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   FACTORY_CONFIG,
   type FactoryConfig,
 } from '../../../config/factory-config';
 import { factoryArtifacts } from '../../../database/schema/factory-artifacts/table';
 import { factoryRounds } from '../../../database/schema/factory-rounds/table';
+import type { JobActor } from '../../../database/schema/shared/values';
 import { FactoryDatabaseService } from '../../database/database.service';
 import { IllegalJobTransitionError } from '../../jobs/errors/illegal-job-transition.error';
 import { JobStateConflictError } from '../../jobs/errors/job-state-conflict.error';
@@ -42,17 +43,22 @@ export class JobGateService {
     private readonly worktrees: WorktreeService,
   ) {}
 
-  async request(jobId: string): Promise<JobResponse> {
+  async request(
+    jobId: string,
+    actor: JobActor = 'human',
+  ): Promise<JobResponse> {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
-    if (job.status !== 'build') throw new JobStateConflictError();
+    if (job.status !== 'build' || this.running.has(jobId)) {
+      throw new JobStateConflictError();
+    }
     if (!job.settingsSnapshot?.checksCommand.trim()) {
       throw new GateNotConfiguredError();
     }
     await this.lifecycle.transition(jobId, {
       to: 'gate',
       waitReason: 'waiting_for_gate_slot',
-      actor: 'human',
+      actor,
       reasonCode: 'gate_requested',
       expectedStatus: 'build',
     });
@@ -211,6 +217,21 @@ export class JobGateService {
 
   private async openRound(jobId: string): Promise<RoundRow> {
     const db = this.database.requireDatabase();
+    // The builder opens the round of a build loop; a gate requested by hand opens its own.
+    const [open] = await db
+      .select()
+      .from(factoryRounds)
+      .where(
+        and(
+          eq(factoryRounds.jobId, jobId),
+          isNull(factoryRounds.gateResult),
+          isNull(factoryRounds.finishedAt),
+          isNotNull(factoryRounds.builderExit),
+        ),
+      )
+      .orderBy(desc(factoryRounds.roundNumber))
+      .limit(1);
+    if (open) return open;
     const [{ next }] = await db
       .select({
         next: sql<number>`coalesce(max(${factoryRounds.roundNumber}), 0) + 1`,
@@ -252,24 +273,29 @@ export class JobGateService {
     const diskUsageBytes = job.worktreePath
       ? await this.worktrees.diskUsage(job.worktreePath).catch(() => null)
       : null;
+    // A passing gate in a build loop goes on to the reviewers; otherwise the job returns to build.
+    const next =
+      outcome.result === 'pass' && job.roundLimit !== null ? 'review' : 'build';
     await this.settle(
       jobId,
       `gate_${outcome.result}`,
       `${outcome.reason}, exit ${outcome.exitCode ?? 'none'}, ${outcome.durationMs} ms`,
       diskUsageBytes,
+      next,
     );
   }
 
-  /** Returns the job to build; if a human paused or rejected it meanwhile, that move stands. */
+  /** Moves the job on; if a human paused or rejected it meanwhile, that move stands. */
   private async settle(
     jobId: string,
     reasonCode: string,
     note: string,
     diskUsageBytes?: number | null,
+    to: 'build' | 'review' = 'build',
   ): Promise<void> {
     try {
       await this.lifecycle.transition(jobId, {
-        to: 'build',
+        to,
         actor: 'system',
         reasonCode,
         note,

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import type { FactoryGitHubHost } from '../../../config/factory-config';
 import { FactoryEgressError } from '../../egress/errors/factory-egress.error';
 import { FactoryEgressHttpClient } from '../../egress/services/factory-egress-http-client.service';
@@ -11,6 +12,7 @@ import type { FactoryIssueDetail } from '../types/factory-project';
 import {
   type CollaboratorPermission,
   GitHubClient,
+  type PullRequestRef,
 } from '../types/github-client';
 import {
   gitHubPermissionWireSchema,
@@ -18,6 +20,18 @@ import {
 } from '../types/github-authority-wire';
 
 const MAX_ISSUE_PAGES = 20;
+const pullRequestWire = z.object({
+  number: z.number().int().positive(),
+  node_id: z.string().min(1),
+  html_url: z.string().min(1),
+});
+const toPullRequest = (
+  wire: z.infer<typeof pullRequestWire>,
+): PullRequestRef => ({
+  number: wire.number,
+  nodeId: wire.node_id,
+  url: wire.html_url,
+});
 const MAX_TIMELINE_PAGES = 10;
 const PERMISSIONS: readonly CollaboratorPermission[] = [
   'admin',
@@ -55,6 +69,75 @@ function toIssue(
 @Injectable()
 export class GitHubRestAdapter implements GitHubClient {
   constructor(private readonly egress: FactoryEgressHttpClient) {}
+
+  async findPullRequest(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    branch: string,
+  ): Promise<PullRequestRef | null> {
+    const query = new URLSearchParams({
+      state: 'open',
+      head: `${owner}:${branch}`,
+      per_page: '1',
+    });
+    const body = await this.egress.getGitHubJson<unknown>(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?${query}`,
+    );
+    const parsed = z.array(pullRequestWire).safeParse(body);
+    if (!parsed.success) throw new FactoryEgressError('invalid-response');
+    return parsed.data[0] ? toPullRequest(parsed.data[0]) : null;
+  }
+
+  async createPullRequest(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    input: {
+      head: string;
+      base: string;
+      title: string;
+      body: string;
+      draft: boolean;
+    },
+  ): Promise<PullRequestRef> {
+    const body = await this.egress.sendGitHubJson<unknown>(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls`,
+      'POST',
+      input,
+    );
+    const parsed = pullRequestWire.safeParse(body);
+    if (!parsed.success) throw new FactoryEgressError('invalid-response');
+    return toPullRequest(parsed.data);
+  }
+
+  async markPullRequestReady(
+    host: FactoryGitHubHost,
+    nodeId: string,
+  ): Promise<void> {
+    await this.egress.graphqlGitHub(
+      host,
+      'mutation($id: ID!) { markPullRequestReadyForReview(input: { pullRequestId: $id }) { pullRequest { id } } }',
+      { id: nodeId },
+    );
+  }
+
+  async addLabels(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    labels: string[],
+  ): Promise<void> {
+    await this.egress.sendGitHubJson<unknown>(
+      host,
+      `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues/${issueNumber}/labels`,
+      'POST',
+      { labels },
+    );
+  }
 
   async getIssueComments(
     host: FactoryGitHubHost,

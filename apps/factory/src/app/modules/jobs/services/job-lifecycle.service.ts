@@ -145,6 +145,15 @@ export class JobLifecycleService {
     });
   }
 
+  /** Changes columns other than the status and wait reason, such as the pull request of a job. */
+  async patchJob(jobId: string, patch: JobPatch): Promise<void> {
+    await this.database
+      .requireDatabase()
+      .update(factoryJobs)
+      .set(patch)
+      .where(eq(factoryJobs.id, jobId));
+  }
+
   async lastEvent(jobId: string): Promise<JobEventRow | undefined> {
     const [event] = await this.database
       .requireDatabase()

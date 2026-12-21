@@ -13,7 +13,7 @@ import { factoryProjects } from '../../../database/schema/factory-projects/table
 import { FactoryProjectNotPublicError } from '../../projects/errors/factory-project-not-public.error';
 import type { FactoryProjectsService } from '../../projects/services/factory-projects.service';
 import { RoleModelParam } from '../dto/role-model-param.dto';
-import type { UpdateProjectSettingsDto } from '../dto/update-project-settings.dto';
+import { UpdateProjectSettingsDto } from '../dto/update-project-settings.dto';
 import { DEFAULT_PROJECT_SETTINGS } from '../types/project-settings';
 import { ProjectSettingsService } from './project-settings.service';
 
@@ -103,6 +103,123 @@ describeWithFactoryDatabase(
       await expect(service.effective(projectId)).resolves.toMatchObject({
         concurrency: 3,
       });
+    });
+
+    it('saves the build loop settings and snapshots them with the rest', async () => {
+      const service = build();
+
+      await service.update(
+        projectId,
+        input({
+          maxRounds: 5,
+          reviewSecurity: false,
+          reviewUx: false,
+          reviewUi: true,
+          runtimeTimeoutSeconds: 900,
+          runtimeMaxTurns: 30,
+        }),
+      );
+
+      const expected = {
+        maxRounds: 5,
+        reviewSecurity: false,
+        reviewUx: false,
+        reviewUi: true,
+        builderRuntime: null,
+        runtimeTimeoutSeconds: 900,
+        runtimeMaxTurns: 30,
+      };
+      await expect(service.get(projectId)).resolves.toMatchObject(expected);
+      await expect(service.effective(projectId)).resolves.toMatchObject(
+        expected,
+      );
+    });
+
+    it('keeps the build loop defaults when the request leaves them out', async () => {
+      const saved = await build().update(projectId, input());
+
+      expect(saved).toMatchObject({
+        maxRounds: DEFAULT_PROJECT_SETTINGS.maxRounds,
+        reviewSecurity: true,
+        reviewUx: true,
+        reviewUi: true,
+        builderRuntime: null,
+      });
+    });
+
+    it('accepts only a builder runtime that speaks the builder connection protocol', async () => {
+      const anthropic = modelConnectionFactory.build({
+        protocol: 'anthropic-messages',
+        models: [model],
+      });
+      const mixed = {
+        ...config,
+        modelConnections: [usable, anthropic],
+      };
+      const mixedService = new ProjectSettingsService(
+        mixed,
+        database().service,
+        {
+          requireLinkedProject: jest.fn(async () => ({
+            host: { allowedConnections },
+          })),
+        } as unknown as FactoryProjectsService,
+      );
+
+      await expect(
+        mixedService.update(
+          projectId,
+          input({
+            defaultConnectionId: usable.id,
+            defaultModel: model.id,
+            builderRuntime: 'claude-code',
+          }),
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        mixedService.update(
+          projectId,
+          input({
+            defaultConnectionId: usable.id,
+            defaultModel: model.id,
+            builderRuntime: 'codex',
+          }),
+        ),
+      ).resolves.toMatchObject({ builderRuntime: 'codex' });
+      await expect(
+        mixedService.updateRoleModel(
+          projectId,
+          'builder',
+          anthropic.id,
+          model.id,
+        ),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      await expect(
+        mixedService.updateRoleModel(projectId, 'builder', usable.id, model.id),
+      ).resolves.toEqual([
+        { role: 'builder', connectionId: usable.id, model: model.id },
+      ]);
+    });
+
+    it('does not check the runtime while the builder connection is undecided', async () => {
+      await expect(
+        build().update(projectId, input({ builderRuntime: 'claude-code' })),
+      ).resolves.toMatchObject({ builderRuntime: 'claude-code' });
+    });
+
+    it.each([
+      [{ maxRounds: 0 }],
+      [{ maxRounds: 11 }],
+      [{ runtimeTimeoutSeconds: 10 }],
+      [{ runtimeMaxTurns: 1000 }],
+      [{ builderRuntime: 'gemini' }],
+    ])('rejects the invalid build loop settings %j', async (overrides) => {
+      const dto = plainToInstance(
+        UpdateProjectSettingsDto,
+        input(overrides as Partial<UpdateProjectSettingsDto>),
+      );
+
+      expect((await validate(dto)).length).toBeGreaterThan(0);
     });
 
     it.each([

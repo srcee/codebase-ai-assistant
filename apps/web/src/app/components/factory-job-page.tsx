@@ -1,5 +1,6 @@
 import {
   Alert,
+  Anchor,
   Badge,
   Button,
   Group,
@@ -31,6 +32,7 @@ import {
   FactoryStepCosts,
 } from './factory-job-agent-sections';
 import { FactoryRejectDialog } from './factory-reject-dialog';
+import { FactoryJobRounds } from './factory-job-rounds';
 
 const POLL_MS = 5_000;
 
@@ -38,8 +40,6 @@ interface FactoryJobPageProps {
   jobId: string;
   onBack: () => void;
 }
-
-const RESULT_COLOR = { pass: 'green', fail: 'red', error: 'orange' } as const;
 
 export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
   const [detail, setDetail] = useState<FactoryJobDetail | null>(null);
@@ -135,6 +135,21 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
               </Badge>
             )}
             {job.branch && <Text size="xs">Branch {job.branch}</Text>}
+            {detail.prUrl && job.prNumber !== null && (
+              <Anchor
+                size="xs"
+                href={detail.prUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Pull request #{job.prNumber}
+              </Anchor>
+            )}
+            {detail.rounds.at(-1)?.diffStats && (
+              <Text size="xs" c="dimmed">
+                {detail.rounds.at(-1)?.diffStats?.files} files changed
+              </Text>
+            )}
             {job.diskUsageBytes !== null && (
               <Text size="xs" c="dimmed">
                 Disk use {formatBytes(job.diskUsageBytes)}
@@ -261,43 +276,7 @@ export function FactoryJobPage({ jobId, onBack }: FactoryJobPageProps) {
         <Title order={4} size="h5" mb="xs">
           Rounds
         </Title>
-        {rounds.length === 0 ? (
-          <Text size="sm" c="dimmed">
-            No gate has run yet.
-          </Text>
-        ) : (
-          <Stack
-            gap="xs"
-            component="ul"
-            aria-label="Job rounds"
-            m={0}
-            p={0}
-            style={{ listStyle: 'none' }}
-          >
-            {rounds.map((round) => (
-              <li key={round.id}>
-                <Group gap="xs">
-                  <Text size="sm">Round {round.roundNumber}</Text>
-                  {round.gateResult ? (
-                    <Badge
-                      color={RESULT_COLOR[round.gateResult]}
-                      variant="light"
-                    >
-                      Gate {round.gateResult}
-                    </Badge>
-                  ) : (
-                    <Badge variant="light" color="gray">
-                      Running
-                    </Badge>
-                  )}
-                  <Text size="xs" c="dimmed">
-                    {new Date(round.startedAt).toLocaleString()}
-                  </Text>
-                </Group>
-              </li>
-            ))}
-          </Stack>
-        )}
+        <FactoryJobRounds rounds={rounds} artifacts={artifacts} />
       </section>
 
       <section>

@@ -61,7 +61,11 @@ export const factoryJobRoundFactory = Factory.define<FactoryJobRound>(
   ({ sequence }) => ({
     id: faker.string.uuid(),
     roundNumber: sequence,
+    trigger: 'initial',
     gateResult: 'pass',
+    builderExit: null,
+    headSha: null,
+    diffStats: null,
     startedAt: faker.date.recent().toISOString(),
     finishedAt: faker.date.recent().toISOString(),
   }),
@@ -120,6 +124,7 @@ export const factoryRoleModelFactory = Factory.define<FactoryRoleModel>(() => ({
 
 export const factoryJobDetailFactory = Factory.define<FactoryJobDetail>(() => ({
   job: factoryJobFactory.build(),
+  prUrl: null,
   events: [factoryJobEventFactory.build()],
   rounds: [],
   artifacts: [],
@@ -140,6 +145,13 @@ export const factorySettingsFactory = Factory.define<FactoryProjectSettings>(
     defaultModel: null,
     budgetUsd: null,
     autoStart: false,
+    maxRounds: 3,
+    reviewSecurity: true,
+    reviewUx: true,
+    reviewUi: true,
+    builderRuntime: null,
+    runtimeTimeoutSeconds: 1800,
+    runtimeMaxTurns: 60,
     updatedAt: null,
   }),
 );

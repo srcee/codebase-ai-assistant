@@ -82,7 +82,91 @@ describe('FactorySettingsForm', () => {
       defaultModel: null,
       budgetUsd: null,
       autoStart: false,
+      maxRounds: 3,
+      reviewSecurity: true,
+      reviewUx: true,
+      reviewUi: true,
+      builderRuntime: null,
+      runtimeTimeoutSeconds: 1800,
+      runtimeMaxTurns: 60,
     });
+  });
+
+  it('loads and saves the build loop settings, and keeps the code review on', async () => {
+    let saved: Record<string, unknown> = {};
+    mockApi({
+      [`GET ${settingsPath}`]: () =>
+        json(
+          200,
+          factorySettingsFactory.build({
+            maxRounds: 5,
+            reviewUx: false,
+            builderRuntime: 'codex',
+            runtimeTimeoutSeconds: 900,
+            runtimeMaxTurns: 30,
+          }),
+        ),
+      [`PUT ${settingsPath}`]: (init) => {
+        saved = JSON.parse(String(init?.body));
+        return json(200, factorySettingsFactory.build());
+      },
+    });
+    render(<FactorySettingsForm projectId={projectId} />);
+    await screen.findByLabelText('Maximum rounds');
+
+    expect(screen.getByLabelText('Maximum rounds')).toHaveProperty(
+      'value',
+      '5',
+    );
+    expect(screen.getByLabelText('Coding agent')).toHaveProperty(
+      'value',
+      'codex',
+    );
+    expect(screen.getByLabelText('UX review')).toHaveProperty('checked', false);
+    expect(screen.getByLabelText('Code review (always on)')).toHaveProperty(
+      'disabled',
+      true,
+    );
+    expect(screen.getByLabelText('Coding agent maximum turns')).toHaveProperty(
+      'disabled',
+      true,
+    );
+
+    type('Maximum rounds', '4');
+    type('Coding agent', 'claude-code');
+    fireEvent.click(screen.getByLabelText('Security review'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    await screen.findByText('Saved');
+    expect(saved).toMatchObject({
+      maxRounds: 4,
+      builderRuntime: 'claude-code',
+      reviewSecurity: false,
+      reviewUx: false,
+      reviewUi: true,
+      runtimeTimeoutSeconds: 900,
+      runtimeMaxTurns: 30,
+    });
+  });
+
+  it('sends no builder runtime when Automatic is chosen', async () => {
+    let saved: Record<string, unknown> = {};
+    mockApi({
+      [`GET ${settingsPath}`]: () =>
+        json(200, factorySettingsFactory.build({ builderRuntime: 'codex' })),
+      [`PUT ${settingsPath}`]: (init) => {
+        saved = JSON.parse(String(init?.body));
+        return json(200, factorySettingsFactory.build());
+      },
+    });
+    render(<FactorySettingsForm projectId={projectId} />);
+    await screen.findByLabelText('Coding agent');
+
+    type('Coding agent', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+
+    await screen.findByText('Saved');
+    expect(saved['builderRuntime']).toBeNull();
   });
 
   it('refuses a malformed environment line without calling the server', async () => {

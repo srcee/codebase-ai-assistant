@@ -68,4 +68,45 @@ export abstract class GitHubClient {
     repo: string,
     login: string,
   ): Promise<CollaboratorPermission>;
+
+  /** The open pull request whose head is this branch of the repository itself, if any. */
+  abstract findPullRequest(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    branch: string,
+  ): Promise<PullRequestRef | null>;
+
+  abstract createPullRequest(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    input: {
+      head: string;
+      base: string;
+      title: string;
+      body: string;
+      draft: boolean;
+    },
+  ): Promise<PullRequestRef>;
+
+  abstract markPullRequestReady(
+    host: FactoryGitHubHost,
+    nodeId: string,
+  ): Promise<void>;
+
+  /** Pull requests are issues for labels; a label that does not exist yet is created by GitHub. */
+  abstract addLabels(
+    host: FactoryGitHubHost,
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    labels: string[],
+  ): Promise<void>;
+}
+
+export interface PullRequestRef {
+  number: number;
+  nodeId: string;
+  url: string;
 }

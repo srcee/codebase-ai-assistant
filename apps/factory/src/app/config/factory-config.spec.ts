@@ -14,6 +14,22 @@ const customHostList = (apiUrl: string) =>
   ]);
 
 describe('loadFactoryConfig', () => {
+  it('sends repository code to the runner container unless the host runner is chosen', () => {
+    expect(loadFactoryConfig({})).toMatchObject({
+      runnerMode: 'container',
+      runnerSocketPath: '/run/runner/runner.sock',
+    });
+    expect(
+      loadFactoryConfig({
+        FACTORY_RUNNER: 'host',
+        FACTORY_RUNNER_SOCKET: '/tmp/r.sock',
+      }),
+    ).toMatchObject({ runnerMode: 'host', runnerSocketPath: '/tmp/r.sock' });
+    expect(() => loadFactoryConfig({ FACTORY_RUNNER: 'docker' })).toThrow(
+      FactoryConfigError,
+    );
+  });
+
   it('starts with unavailable hosts when the configured token is missing or a placeholder', () => {
     const config = loadFactoryConfig({
       FACTORY_GITHUB_HOSTS: customHostList('https://api.example.test'),

@@ -52,6 +52,10 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
       }),
       issue: jest.fn(async () => issue),
       isLabelAuthorized: jest.fn(async () => labelAuthorized),
+      linkedProject: jest.fn(async () => ({
+        link: { owner: 'acme', repo: 'app' },
+        host: { webUrl: 'https://github.com' },
+      })),
     };
     const running = new RunningWorkRegistry();
     const service = new JobsService(
@@ -446,6 +450,71 @@ describeWithFactoryDatabase('JobsService', 'jobs', (database) => {
         status: 409,
       });
       await expect(service.reject(job.id, 'again')).rejects.toMatchObject({
+        status: 409,
+      });
+    });
+  });
+
+  describe('pull request and resuming a stopped build loop', () => {
+    it('links the pull request through the repository host once one is opened', async () => {
+      const { service } = build();
+      const job = await seed('build');
+      expect((await service.get(job.id)).prUrl).toBeNull();
+
+      await database()
+        .db.update(factoryJobs)
+        .set({ prNumber: 12 })
+        .where(eq(factoryJobs.id, job.id));
+
+      expect((await service.get(job.id)).prUrl).toBe(
+        'https://github.com/acme/app/pull/12',
+      );
+    });
+
+    const stop = async (
+      waitReason: 'round_limit' | 'budget_reached',
+      roundLimit: number | null,
+    ) => {
+      const [job] = await database()
+        .db.insert(factoryJobs)
+        .values(
+          jobInsertFactory.build({
+            projectId,
+            status: 'needs_human',
+            waitReason,
+            roundLimit,
+            settingsSnapshot: { maxRounds: 2 } as never,
+          }),
+        )
+        .returning();
+      return job;
+    };
+
+    it('gives a job stopped at the round limit a fresh allowance of rounds', async () => {
+      const { service } = build();
+      const job = await stop('round_limit', 3);
+
+      await expect(service.resume(job.id)).resolves.toMatchObject({
+        status: 'build',
+        waitReason: null,
+      });
+      expect((await stored(job.id)).roundLimit).toBe(5);
+    });
+
+    it('keeps the round allowance for another reason to stop', async () => {
+      const { service } = build();
+      const job = await stop('budget_reached', 3);
+
+      await service.resume(job.id);
+
+      expect((await stored(job.id)).roundLimit).toBe(3);
+    });
+
+    it('does not resume a job that never reached the build loop', async () => {
+      const { service } = build();
+      const job = await stop('budget_reached', null);
+
+      await expect(service.resume(job.id)).rejects.toMatchObject({
         status: 409,
       });
     });

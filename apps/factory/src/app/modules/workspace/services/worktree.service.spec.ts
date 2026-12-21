@@ -74,9 +74,12 @@ describe('WorktreeService', () => {
 
     expect(configs).not.toContain(token);
     expect(configs).toContain('remote');
-    const askpass = readFileSync(join(root, 'work', 'git-askpass.sh'), 'utf8');
+    const askpassPath = await gitService.askpassScriptPath();
+    const askpass = readFileSync(askpassPath, 'utf8');
     expect(askpass).not.toContain(token);
     expect(askpass).toContain('$FACTORY_GIT_TOKEN');
+    // Code run for a job can write to the work directory, so the script must not live there.
+    expect(askpassPath.startsWith(join(root, 'work'))).toBe(false);
   });
 
   it('gives each job its own isolated worktree', async () => {

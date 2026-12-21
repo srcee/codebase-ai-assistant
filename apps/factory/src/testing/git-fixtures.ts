@@ -45,8 +45,12 @@ export function writeRepoFile(
 export class TestRemote {
   readonly path: string;
 
-  constructor(root: string, files: Record<string, string> = {}) {
-    this.path = join(root, 'remote');
+  constructor(
+    root: string,
+    files: Record<string, string> = {},
+    directory = 'remote',
+  ) {
+    this.path = join(root, directory);
     mkdirSync(this.path, { recursive: true });
     git(this.path, 'init', '--initial-branch=main');
     git(this.path, 'config', 'receive.denyCurrentBranch', 'ignore');

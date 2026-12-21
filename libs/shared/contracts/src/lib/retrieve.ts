@@ -54,3 +54,17 @@ export interface RetrieveScopeProject {
 export interface RetrieveScopesResponse {
   projects: RetrieveScopeProject[];
 }
+
+/** Asks the API for a token that reads one shared project's retrieval routes and nothing else. */
+export interface RetrievalTokenRequest {
+  projectId: string;
+  /** 60 to 14400 seconds. */
+  ttlSeconds: number;
+}
+
+export interface RetrievalTokenResponse {
+  /** Names the token for revoking it; the token itself is shown only once. */
+  id: string;
+  token: string;
+  expiresAt: string;
+}

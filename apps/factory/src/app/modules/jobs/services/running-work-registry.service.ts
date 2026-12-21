@@ -17,6 +17,10 @@ export class RunningWorkRegistry {
     }
   }
 
+  has(jobId: string): boolean {
+    return this.controllers.has(jobId);
+  }
+
   abort(jobId: string): void {
     this.controllers.get(jobId)?.abort();
   }

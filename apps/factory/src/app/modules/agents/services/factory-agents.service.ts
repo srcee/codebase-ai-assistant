@@ -213,6 +213,7 @@ export class FactoryAgentsService {
       actor: 'spec_writer',
       reasonCode: 'spec_written',
       expectedStatus: 'spec',
+      patch: { roundLimit: job.settingsSnapshot?.maxRounds ?? 3 },
     });
     return spec;
   }

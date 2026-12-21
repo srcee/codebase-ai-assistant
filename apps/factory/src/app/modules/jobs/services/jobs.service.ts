@@ -55,7 +55,19 @@ export class JobsService {
   async get(jobId: string): Promise<JobDetailResponse> {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
-    return this.queries.detail(job);
+    const detail = await this.queries.detail(job);
+    const linked = job.prNumber
+      ? await this.projects.linkedProject(job.projectId)
+      : null;
+    const prUrl = linked
+      ? new URL(
+          `${linked.link.owner}/${linked.link.repo}/pull/${job.prNumber}`,
+          linked.host.webUrl.endsWith('/')
+            ? linked.host.webUrl
+            : `${linked.host.webUrl}/`,
+        ).toString()
+      : null;
+    return { ...detail, prUrl };
   }
 
   /** Lets a queued job start even when the project's autoStart is off; limits still apply. */
@@ -91,6 +103,21 @@ export class JobsService {
   async resume(jobId: string): Promise<JobResponse> {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
+    if (job.status === 'needs_human' && job.roundLimit !== null) {
+      // A job stopped in the build loop continues with a fresh allowance of rounds when it hit the limit.
+      const extra = job.settingsSnapshot?.maxRounds ?? 3;
+      const updated = await this.lifecycle.transition(jobId, {
+        to: 'build',
+        actor: 'human',
+        reasonCode: 'resumed_by_human',
+        expectedStatus: 'needs_human',
+        patch:
+          job.waitReason === 'round_limit'
+            ? { roundLimit: job.roundLimit + extra }
+            : undefined,
+      });
+      return this.queries.respond(updated);
+    }
     if (job.status !== 'paused') throw new JobStateConflictError();
     const updated = await this.lifecycle.transition(jobId, {
       to: 'queued',

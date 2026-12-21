@@ -1,6 +1,13 @@
 import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
-import { basename, join, isAbsolute, relative, resolve } from 'node:path';
+import {
+  basename,
+  dirname,
+  join,
+  isAbsolute,
+  relative,
+  resolve,
+} from 'node:path';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   FACTORY_CONFIG,
@@ -9,6 +16,7 @@ import {
 import { InvalidGitRefError } from '../errors/invalid-git-ref.error';
 import { assertSafeBranch } from '../utils/branch-name';
 import { directorySize } from '../utils/directory-size';
+import { normalizeRepoConfig } from '../utils/normalize-repo-config';
 import { GitService } from './git.service';
 import { ProjectLockService } from './project-lock.service';
 
@@ -110,19 +118,30 @@ export class WorktreeService {
     baseBranch: string,
   ): Promise<string[]> {
     const base = assertSafeBranch(baseBranch);
+    const worktree = this.checkout(worktreePath);
     const mergeBase = (
       await this.git.run(
         ['merge-base', 'HEAD', `refs/remotes/origin/${base}`],
-        { cwd: worktreePath },
+        {
+          worktree,
+        },
       )
     ).trim();
     const tracked = await this.git.run(
-      ['diff', '--name-only', '-z', '--no-renames', mergeBase, '--'],
-      { cwd: worktreePath },
+      [
+        'diff',
+        '--name-only',
+        '-z',
+        '--no-renames',
+        '--no-ext-diff',
+        mergeBase,
+        '--',
+      ],
+      { worktree },
     );
     const untracked = await this.git.run(
       ['ls-files', '--others', '--exclude-standard', '-z'],
-      { cwd: worktreePath },
+      { worktree },
     );
     return [
       ...new Set(
@@ -133,6 +152,20 @@ export class WorktreeService {
 
   diskUsage(path: string): Promise<number> {
     return directorySize(path);
+  }
+
+  /** Fetches the remote under the project lock so the base branch is current. */
+  async refreshBase(source: CloneSource): Promise<void> {
+    const base = assertSafeBranch(source.baseBranch);
+    await this.locks.runExclusive(source.projectId, () =>
+      this.syncClone(source, base),
+    );
+  }
+
+  /** The clone and worktree a git command should name explicitly, derived from the worktree path alone. */
+  checkout(worktreePath: string): { repo: string; path: string } {
+    const path = resolve(worktreePath);
+    return { repo: join(dirname(dirname(path)), 'repo'), path };
   }
 
   repoDir(projectId: string): string {
@@ -173,16 +206,9 @@ export class WorktreeService {
         { cwd: this.projectDir(source.projectId), ...options },
       );
     } else {
-      const current = (
-        await this.git.run(['remote', 'get-url', 'origin'], { cwd: repo })
-      ).trim();
-      if (current !== source.remoteUrl) {
-        await this.git.run(['remote', 'set-url', 'origin', source.remoteUrl], {
-          cwd: repo,
-        });
-      }
       await mkdir(this.worktreesDir(source.projectId), { recursive: true });
     }
+    await normalizeRepoConfig(repo, source.remoteUrl);
     await this.git.run(['fetch', '--prune', '--no-tags', 'origin'], {
       cwd: repo,
       ...options,

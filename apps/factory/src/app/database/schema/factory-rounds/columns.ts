@@ -1,7 +1,13 @@
 import type { BuildExtraConfigColumns } from 'drizzle-orm';
-import { integer, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { integer, jsonb, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { id } from '../shared/columns';
 import { factoryJobs } from '../factory-jobs/table';
+
+export interface DiffStats {
+  files: number;
+  additions: number;
+  deletions: number;
+}
 
 export const columns = {
   id: id(),
@@ -9,7 +15,12 @@ export const columns = {
     .notNull()
     .references(() => factoryJobs.id, { onDelete: 'cascade' }),
   roundNumber: integer('round_number').notNull(),
+  trigger: text('trigger').notNull().default('initial'),
   gateResult: text('gate_result'),
+  builderExit: text('builder_exit'),
+  headSha: text('head_sha'),
+  changedPaths: jsonb('changed_paths').$type<string[]>(),
+  diffStats: jsonb('diff_stats').$type<DiffStats>(),
   startedAt: timestamp('started_at', { withTimezone: true })
     .notNull()
     .defaultNow(),

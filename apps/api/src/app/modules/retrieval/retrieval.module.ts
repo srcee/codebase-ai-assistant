@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '@codebase-ai/server-database';
+import { AuthModule } from '../auth/auth.module';
 import { EmbeddingsModule } from '../embeddings/embeddings.module';
 import { PrivacyModule } from '../privacy/privacy.module';
 import { ProjectsModule } from '../projects/projects.module';
+import { RetrievalTokensController } from './controllers/retrieval-tokens.controller';
 import { RetrieveController } from './controllers/retrieve.controller';
 import { SearchController } from './controllers/search.controller';
 import { ExternalDisclosureEnabledGuard } from './guards/external-disclosure-enabled.guard';
@@ -14,8 +16,18 @@ import { RetrievalService } from './services/retrieval.service';
 import { VectorSearchService } from './services/vector-search.service';
 
 @Module({
-  imports: [DatabaseModule, EmbeddingsModule, PrivacyModule, ProjectsModule],
-  controllers: [SearchController, RetrieveController],
+  imports: [
+    AuthModule,
+    DatabaseModule,
+    EmbeddingsModule,
+    PrivacyModule,
+    ProjectsModule,
+  ],
+  controllers: [
+    SearchController,
+    RetrieveController,
+    RetrievalTokensController,
+  ],
   providers: [
     RetrievalDebugEnabledGuard,
     ExternalDisclosureEnabledGuard,

@@ -6,7 +6,11 @@ import {
 } from '../../../config/factory-config';
 import { factoryProjectSettings } from '../../../database/schema/factory-project-settings/table';
 import { factoryRoleModels } from '../../../database/schema/factory-role-models/table';
-import type { AgentRole } from '../../../database/schema/shared/values';
+import type {
+  AgentRole,
+  AgentRuntimeId,
+} from '../../../database/schema/shared/values';
+import { RUNTIME_PROTOCOL } from '../../agents/constants/agent-runtimes';
 import { FactoryDatabaseService } from '../../database/database.service';
 import {
   FactoryProjectsService,
@@ -80,6 +84,10 @@ export class ProjectSettingsService {
   ): Promise<RoleModelResponse[]> {
     const linked = await this.projects.requireLinkedProject(projectId);
     this.assertModelChoice(linked, 'connectionId', connectionId, model);
+    if (role === 'builder') {
+      const { builderRuntime } = await this.read(projectId);
+      if (builderRuntime) this.assertRuntimeFits(builderRuntime, connectionId);
+    }
     await this.database
       .requireDatabase()
       .insert(factoryRoleModels)
@@ -151,7 +159,25 @@ export class ProjectSettingsService {
       defaultModel: input.defaultModel ?? null,
       budgetUsd: input.budgetUsd?.toString() ?? null,
       autoStart: input.autoStart ?? false,
+      maxRounds: input.maxRounds ?? DEFAULT_PROJECT_SETTINGS.maxRounds,
+      reviewSecurity:
+        input.reviewSecurity ?? DEFAULT_PROJECT_SETTINGS.reviewSecurity,
+      reviewUx: input.reviewUx ?? DEFAULT_PROJECT_SETTINGS.reviewUx,
+      reviewUi: input.reviewUi ?? DEFAULT_PROJECT_SETTINGS.reviewUi,
+      builderRuntime: input.builderRuntime ?? null,
+      runtimeTimeoutSeconds:
+        input.runtimeTimeoutSeconds ??
+        DEFAULT_PROJECT_SETTINGS.runtimeTimeoutSeconds,
+      runtimeMaxTurns:
+        input.runtimeMaxTurns ?? DEFAULT_PROJECT_SETTINGS.runtimeMaxTurns,
     };
+    if (values.builderRuntime) {
+      const builder = await this.builderConnectionId(
+        projectId,
+        values.defaultConnectionId,
+      );
+      this.assertRuntimeFits(values.builderRuntime, builder);
+    }
     await this.database
       .requireDatabase()
       .insert(factoryProjectSettings)
@@ -177,7 +203,48 @@ export class ProjectSettingsService {
       defaultModel: settings.defaultModel,
       budgetUsd: settings.budgetUsd,
       autoStart: settings.autoStart,
+      maxRounds: settings.maxRounds,
+      reviewSecurity: settings.reviewSecurity,
+      reviewUx: settings.reviewUx,
+      reviewUi: settings.reviewUi,
+      builderRuntime: settings.builderRuntime,
+      runtimeTimeoutSeconds: settings.runtimeTimeoutSeconds,
+      runtimeMaxTurns: settings.runtimeMaxTurns,
     };
+  }
+
+  /** The connection the builder will use: its own override, else the project default. */
+  private async builderConnectionId(
+    projectId: string,
+    defaultConnectionId: string | null,
+  ): Promise<string | null> {
+    const [row] = await this.database
+      .requireDatabase()
+      .select()
+      .from(factoryRoleModels)
+      .where(
+        and(
+          eq(factoryRoleModels.projectId, projectId),
+          eq(factoryRoleModels.role, 'builder'),
+        ),
+      );
+    return row?.connectionId ?? defaultConnectionId;
+  }
+
+  /** A runtime that cannot speak the builder connection's protocol is refused; an undecided connection is not checked yet. */
+  private assertRuntimeFits(
+    runtime: AgentRuntimeId,
+    connectionId: string | null,
+  ): void {
+    if (!connectionId) return;
+    const connection = this.config.modelConnections.find(
+      (candidate) => candidate.id === connectionId,
+    );
+    if (connection && RUNTIME_PROTOCOL[runtime] !== connection.protocol) {
+      throw new BadRequestException([
+        `builderRuntime: ${runtime} cannot use the ${connection.protocol} protocol of the builder connection`,
+      ]);
+    }
   }
 
   private assertModelChoice(
@@ -230,6 +297,13 @@ export class ProjectSettingsService {
       defaultModel: row.defaultModel,
       budgetUsd: row.budgetUsd ? Number(row.budgetUsd) : null,
       autoStart: row.autoStart,
+      maxRounds: row.maxRounds,
+      reviewSecurity: row.reviewSecurity,
+      reviewUx: row.reviewUx,
+      reviewUi: row.reviewUi,
+      builderRuntime: row.builderRuntime,
+      runtimeTimeoutSeconds: row.runtimeTimeoutSeconds,
+      runtimeMaxTurns: row.runtimeMaxTurns,
       updatedAt: row.updatedAt.toISOString(),
     };
   }

@@ -259,6 +259,135 @@ describe('GitHubRestAdapter', () => {
       ).rejects.toMatchObject({ reason: 'http', status: 500 });
     });
   });
+
+  describe('pull requests', () => {
+    const wire = {
+      number: 7,
+      node_id: 'PR_node',
+      html_url: 'https://github.com/owner/repo/pull/7',
+    };
+
+    it('creates a draft pull request and maps the answer', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response(JSON.stringify(wire), { status: 201 }));
+
+      await expect(
+        adapter.createPullRequest(host, 'owner', 'repo', {
+          head: 'factory/1-x',
+          base: 'main',
+          title: 'Title',
+          body: 'Closes #1',
+          draft: true,
+        }),
+      ).resolves.toEqual({
+        number: 7,
+        nodeId: 'PR_node',
+        url: wire.html_url,
+      });
+      const [url, init] = fetch.mock.calls[0];
+      expect(String(url)).toBe('https://api.github.com/repos/owner/repo/pulls');
+      expect(JSON.parse(String(init?.body))).toMatchObject({ draft: true });
+    });
+
+    it('finds the open pull request of a branch and returns null when there is none', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest.spyOn(global, 'fetch');
+      fetch.mockResolvedValueOnce(
+        new Response(JSON.stringify([wire]), { status: 200 }),
+      );
+      fetch.mockResolvedValueOnce(new Response('[]', { status: 200 }));
+
+      await expect(
+        adapter.findPullRequest(host, 'owner', 'repo', 'factory/1-x'),
+      ).resolves.toMatchObject({ number: 7 });
+      await expect(
+        adapter.findPullRequest(host, 'owner', 'repo', 'factory/1-x'),
+      ).resolves.toBeNull();
+      expect(String(fetch.mock.calls[0][0])).toContain(
+        'head=owner%3Afactory%2F1-x',
+      );
+    });
+
+    it('marks a pull request ready through the GraphQL endpoint of each host kind', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(
+          new Response(JSON.stringify({ data: { ok: true } }), { status: 200 }),
+        );
+
+      await adapter.markPullRequestReady(host, 'PR_node');
+
+      expect(String(fetch.mock.calls[0][0])).toBe(
+        'https://api.github.com/graphql',
+      );
+      expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toMatchObject({
+        variables: { id: 'PR_node' },
+      });
+    });
+
+    it('uses the Enterprise GraphQL root and fails on GraphQL errors', async () => {
+      const config = loadFactoryConfig({
+        GITHUB_TOOLS_SAP_TOKEN: faker.string.alphanumeric(40),
+      });
+      const enterprise = config.githubHosts.find(
+        (candidate) => candidate.id === 'github-tools-sap',
+      );
+      if (!enterprise) throw new Error('Configured GitHub host missing');
+      const adapter = new GitHubRestAdapter(
+        new FactoryEgressHttpClient(config),
+      );
+      const fetch = jest.spyOn(global, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify({ errors: [{ message: 'no' }] }), {
+          status: 200,
+        }),
+      );
+
+      await expect(
+        adapter.markPullRequestReady(enterprise, 'PR_node'),
+      ).rejects.toMatchObject({ reason: 'http' });
+      expect(String(fetch.mock.calls[0][0])).toBe(
+        'https://github.tools.sap/api/graphql',
+      );
+    });
+
+    it('adds labels to the pull request as an issue', async () => {
+      const { adapter, host } = setup();
+      const fetch = jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('[]', { status: 200 }));
+
+      await adapter.addLabels(host, 'owner', 'repo', 7, [
+        'factory:needs-human',
+      ]);
+
+      expect(String(fetch.mock.calls[0][0])).toBe(
+        'https://api.github.com/repos/owner/repo/issues/7/labels',
+      );
+      expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual({
+        labels: ['factory:needs-human'],
+      });
+    });
+
+    it('rejects an answer that is not a pull request', async () => {
+      const { adapter, host } = setup();
+      jest
+        .spyOn(global, 'fetch')
+        .mockResolvedValue(new Response('{"x":1}', { status: 201 }));
+
+      await expect(
+        adapter.createPullRequest(host, 'owner', 'repo', {
+          head: 'h',
+          base: 'b',
+          title: 't',
+          body: '',
+          draft: true,
+        }),
+      ).rejects.toMatchObject({ reason: 'invalid-response' });
+    });
+  });
 });
 
 function setup() {

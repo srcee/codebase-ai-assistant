@@ -15,6 +15,7 @@ The API binds to loopback, but indexed code and chat history are reachable by an
 - **Loopback only.** `API_ALLOW_NON_LOOPBACK` is removed. Serving beyond the host would need TLS and a real identity model, which are out of scope for V1. The origin check would reject non-loopback hostnames anyway.
 - **The web app never holds the token.** The Vite dev proxy reads the token file per request and sets the header, so the token stays out of the bundle and out of browser storage. How a built UI is served is decided in stage 17.
 - **Rotation.** Delete the file and restart the API.
+- **Other credentials (software factory, Stage 4).** The guard also knows a factory credential (`FACTORY_API_TOKEN_FILE`, created the same way) and short-lived retrieval tokens. A route accepts only the main token unless it names other kinds with `@Credentials(...)`; the factory credential and retrieval tokens reach `/retrieve/*` (retrieval tokens for one project only), and only the factory credential mints or revokes retrieval tokens. A valid credential on a route it does not accept gets `403`.
 
 ## Consequences
 
