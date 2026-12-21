@@ -4,6 +4,7 @@ import {
   Button,
   Code,
   Group,
+  NativeSelect,
   NumberInput,
   Stack,
   Text,
@@ -50,6 +51,13 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [budgetUsd, setBudgetUsd] = useState<number | null>(null);
   const [autoStart, setAutoStart] = useState(false);
+  const [maxRounds, setMaxRounds] = useState(3);
+  const [reviewSecurity, setReviewSecurity] = useState(true);
+  const [reviewUx, setReviewUx] = useState(true);
+  const [reviewUi, setReviewUi] = useState(true);
+  const [builderRuntime, setBuilderRuntime] = useState<string | null>(null);
+  const [runtimeTimeout, setRuntimeTimeout] = useState(1800);
+  const [runtimeMaxTurns, setRuntimeMaxTurns] = useState(60);
   const [saved, setSaved] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -74,6 +82,13 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
         setDefaultModel(settings.defaultModel);
         setBudgetUsd(settings.budgetUsd);
         setAutoStart(settings.autoStart);
+        setMaxRounds(settings.maxRounds);
+        setReviewSecurity(settings.reviewSecurity);
+        setReviewUx(settings.reviewUx);
+        setReviewUi(settings.reviewUi);
+        setBuilderRuntime(settings.builderRuntime);
+        setRuntimeTimeout(settings.runtimeTimeoutSeconds);
+        setRuntimeMaxTurns(settings.runtimeMaxTurns);
         setSaved(true);
         setLoaded(true);
       })
@@ -107,6 +122,13 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
         defaultModel,
         budgetUsd,
         autoStart,
+        maxRounds,
+        reviewSecurity,
+        reviewUx,
+        reviewUi,
+        builderRuntime: builderRuntime as 'claude-code' | 'codex' | null,
+        runtimeTimeoutSeconds: runtimeTimeout,
+        runtimeMaxTurns,
       });
       setSaved(true);
       setJustSaved(true);
@@ -250,6 +272,94 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
               setSaved(false);
             }}
           />
+          <Title order={3} size="h5" mt="sm">
+            Build and review
+          </Title>
+          <Group grow align="flex-start">
+            <NumberInput
+              label="Maximum rounds"
+              description="Rounds of build, gate, and review before a person is needed."
+              min={1}
+              max={10}
+              allowDecimal={false}
+              value={maxRounds}
+              onChange={(value) => {
+                setMaxRounds(toNumber(value, 3));
+                setSaved(false);
+              }}
+            />
+            <NumberInput
+              label="Coding agent timeout (seconds)"
+              min={300}
+              max={7200}
+              allowDecimal={false}
+              value={runtimeTimeout}
+              onChange={(value) => {
+                setRuntimeTimeout(toNumber(value, 1800));
+                setSaved(false);
+              }}
+            />
+            <NumberInput
+              label="Coding agent maximum turns"
+              min={5}
+              max={200}
+              allowDecimal={false}
+              value={runtimeMaxTurns}
+              onChange={(value) => {
+                setRuntimeMaxTurns(toNumber(value, 60));
+                setSaved(false);
+              }}
+            />
+          </Group>
+          <NativeSelect
+            label="Coding agent"
+            description="Automatic picks the agent that speaks the builder connection's protocol: Claude Code for anthropic-messages, Codex for openai-chat."
+            data={[
+              { value: '', label: 'Automatic' },
+              { value: 'claude-code', label: 'Claude Code' },
+              { value: 'codex', label: 'Codex' },
+            ]}
+            value={builderRuntime ?? ''}
+            onChange={(event) => {
+              setBuilderRuntime(event.currentTarget.value || null);
+              setSaved(false);
+            }}
+          />
+          <Stack gap={4}>
+            <Checkbox
+              label="Code review (always on)"
+              checked
+              disabled
+              readOnly
+            />
+            <Checkbox
+              label="Security review"
+              description="Runs on security changes and high-risk jobs."
+              checked={reviewSecurity}
+              onChange={(event) => {
+                setReviewSecurity(event.currentTarget.checked);
+                setSaved(false);
+              }}
+            />
+            <Checkbox
+              label="UX review"
+              description="Runs on changes that touch the UI."
+              checked={reviewUx}
+              onChange={(event) => {
+                setReviewUx(event.currentTarget.checked);
+                setSaved(false);
+              }}
+            />
+            <Checkbox
+              label="UI review"
+              description="Runs on changes that touch the UI."
+              checked={reviewUi}
+              onChange={(event) => {
+                setReviewUi(event.currentTarget.checked);
+                setSaved(false);
+              }}
+            />
+          </Stack>
           <Group>
             <Button type="submit" loading={saving}>
               Save settings

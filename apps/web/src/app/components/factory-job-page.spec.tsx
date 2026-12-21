@@ -72,6 +72,85 @@ describe('FactoryJobPage', () => {
     expect(within(artifact).getByText('lint failed')).toBeTruthy();
   });
 
+  it('shows each round as a row of chips with its builder, gate, reviewers, diff, and findings', async () => {
+    const first = factoryJobRoundFactory.build({
+      trigger: 'initial',
+      builderExit: 'completed',
+      gateResult: 'pass',
+      diffStats: { files: 3, additions: 40, deletions: 2 },
+    });
+    const second = factoryJobRoundFactory.build({
+      trigger: 'changes',
+      builderExit: 'policy_violation',
+      gateResult: null,
+    });
+    const detail = factoryJobDetailFactory.build({
+      job: factoryJobFactory.build({
+        status: 'awaiting_merge',
+        prNumber: 7,
+        issueNumber: 3,
+      }),
+      prUrl: 'https://github.com/acme/app/pull/7',
+      rounds: [first, second],
+      artifacts: [
+        factoryJobArtifactFactory.build({
+          roundId: first.id,
+          kind: 'review_code',
+          verdict: 'CHANGES',
+          body: '## CHANGES\n\n- **major** Missing validation',
+        }),
+        factoryJobArtifactFactory.build({
+          roundId: first.id,
+          kind: 'review_security',
+          verdict: 'PASS',
+          body: '## PASS',
+        }),
+      ],
+    });
+    mockApi({
+      [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+        json(200, detail),
+    });
+    render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+    const rounds = await screen.findByRole('list', { name: 'Job rounds' });
+    const rows = Array.from(rounds.children) as HTMLElement[];
+    expect(within(rows[0]).getByText('First round')).toBeTruthy();
+    expect(within(rows[0]).getByText('Builder finished')).toBeTruthy();
+    expect(within(rows[0]).getByText('Gate pass')).toBeTruthy();
+    expect(within(rows[0]).getByText('Code review CHANGES')).toBeTruthy();
+    expect(within(rows[0]).getByText('Security review PASS')).toBeTruthy();
+    expect(within(rows[0]).getByText(/3 files, \+40/)).toBeTruthy();
+    expect(within(rows[0]).getByText('Findings (1)')).toBeTruthy();
+    expect(within(rows[0]).getByText(/Missing validation/)).toBeTruthy();
+    expect(within(rows[1]).getByText('After requested changes')).toBeTruthy();
+    expect(
+      within(rows[1]).getByText('Builder changed things outside its branch'),
+    ).toBeTruthy();
+    expect(within(rows[1]).getByText('Running')).toBeTruthy();
+    const link = screen.getByRole('link', { name: 'Pull request #7' });
+    expect(link.getAttribute('href')).toBe(
+      'https://github.com/acme/app/pull/7',
+    );
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('shows no pull request link until one is opened', async () => {
+    const detail = factoryJobDetailFactory.build({ prUrl: null });
+    mockApi({
+      [`GET /factory-api/factory/jobs/${detail.job.id}`]: () =>
+        json(200, detail),
+    });
+    render(<FactoryJobPage jobId={detail.job.id} onBack={vi.fn()} />);
+
+    await screen.findByText(
+      `#${detail.job.issueNumber} ${detail.job.issueTitle}`,
+    );
+
+    expect(screen.queryByRole('link', { name: /Pull request/ })).toBeNull();
+    expect(screen.getByText('No round has started yet.')).toBeTruthy();
+  });
+
   it('never turns artifact text into markup', async () => {
     const detail = factoryJobDetailFactory.build({
       artifacts: [

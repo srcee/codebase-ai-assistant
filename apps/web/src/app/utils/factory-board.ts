@@ -126,6 +126,8 @@ const WAIT_LABELS: Record<string, string> = {
   round_limit: 'Round limit reached',
   project_not_public: 'Project is not public',
   paused_by_human: 'Paused by a human',
+  runtime_limit: 'Coding agent hit its limit',
+  runner_unavailable: 'Runner unavailable',
 };
 
 export const waitReasonLabel = (reason: string): string =>

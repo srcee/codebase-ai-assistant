@@ -55,7 +55,19 @@ export class JobsService {
   async get(jobId: string): Promise<JobDetailResponse> {
     const job = await this.queries.require(jobId);
     await this.projects.requirePublic(job.projectId);
-    return this.queries.detail(job);
+    const detail = await this.queries.detail(job);
+    const linked = job.prNumber
+      ? await this.projects.linkedProject(job.projectId)
+      : null;
+    const prUrl = linked
+      ? new URL(
+          `${linked.link.owner}/${linked.link.repo}/pull/${job.prNumber}`,
+          linked.host.webUrl.endsWith('/')
+            ? linked.host.webUrl
+            : `${linked.host.webUrl}/`,
+        ).toString()
+      : null;
+    return { ...detail, prUrl };
   }
 
   /** Lets a queued job start even when the project's autoStart is off; limits still apply. */

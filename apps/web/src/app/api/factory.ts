@@ -104,7 +104,17 @@ export interface FactoryJobEvent {
 export interface FactoryJobRound {
   id: string;
   roundNumber: number;
+  trigger: 'initial' | 'gate_failed' | 'changes' | 'conflict' | 'human';
   gateResult: 'pass' | 'fail' | 'error' | null;
+  builderExit:
+    | 'completed'
+    | 'max_turns'
+    | 'timeout'
+    | 'error'
+    | 'policy_violation'
+    | null;
+  headSha: string | null;
+  diffStats: { files: number; additions: number; deletions: number } | null;
   startedAt: string;
   finishedAt: string | null;
 }
@@ -132,6 +142,8 @@ export interface FactoryJobStepCost {
 
 export interface FactoryJobDetail {
   job: FactoryJob;
+  /** The pull request on the repository host; null until one is opened. */
+  prUrl: string | null;
   events: FactoryJobEvent[];
   rounds: FactoryJobRound[];
   artifacts: FactoryJobArtifact[];
@@ -188,6 +200,13 @@ export interface FactoryProjectSettings {
   defaultModel: string | null;
   budgetUsd: number | null;
   autoStart: boolean;
+  maxRounds: number;
+  reviewSecurity: boolean;
+  reviewUx: boolean;
+  reviewUi: boolean;
+  builderRuntime: 'claude-code' | 'codex' | null;
+  runtimeTimeoutSeconds: number;
+  runtimeMaxTurns: number;
   updatedAt: string | null;
 }
 
