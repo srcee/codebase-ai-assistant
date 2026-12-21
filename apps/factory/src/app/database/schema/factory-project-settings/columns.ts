@@ -8,6 +8,7 @@ import {
   timestamp,
 } from 'drizzle-orm/pg-core';
 import { createdAt } from '../shared/columns';
+import type { AgentRuntimeId } from '../shared/values';
 
 export const columns = {
   assistantProjectId: text('assistant_project_id').primaryKey(),
@@ -29,6 +30,15 @@ export const columns = {
   defaultModel: text('default_model'),
   budgetUsd: numeric('budget_usd', { precision: 12, scale: 6 }),
   autoStart: boolean('auto_start').notNull().default(false),
+  maxRounds: integer('max_rounds').notNull().default(3),
+  reviewSecurity: boolean('review_security').notNull().default(true),
+  reviewUx: boolean('review_ux').notNull().default(true),
+  reviewUi: boolean('review_ui').notNull().default(true),
+  builderRuntime: text('builder_runtime').$type<AgentRuntimeId>(),
+  runtimeTimeoutSeconds: integer('runtime_timeout_seconds')
+    .notNull()
+    .default(1800),
+  runtimeMaxTurns: integer('runtime_max_turns').notNull().default(60),
   createdAt: createdAt(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

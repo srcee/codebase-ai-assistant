@@ -1,3 +1,5 @@
+import type { AgentRuntimeId } from '../../../database/schema/shared/values';
+
 export interface ProjectSettings {
   concurrency: number;
   checksCommand: string;
@@ -9,6 +11,16 @@ export interface ProjectSettings {
   defaultModel: string | null;
   budgetUsd: number | null;
   autoStart: boolean;
+  /** Rounds of build, gate, and review before a job needs a human. */
+  maxRounds: number;
+  /** The code reviewer always runs; these switch the others off. */
+  reviewSecurity: boolean;
+  reviewUx: boolean;
+  reviewUi: boolean;
+  /** Null picks the runtime that speaks the builder connection's protocol. */
+  builderRuntime: AgentRuntimeId | null;
+  runtimeTimeoutSeconds: number;
+  runtimeMaxTurns: number;
 }
 
 export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
@@ -22,4 +34,11 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettings = {
   defaultModel: null,
   budgetUsd: null,
   autoStart: false,
+  maxRounds: 3,
+  reviewSecurity: true,
+  reviewUx: true,
+  reviewUi: true,
+  builderRuntime: null,
+  runtimeTimeoutSeconds: 1800,
+  runtimeMaxTurns: 60,
 };

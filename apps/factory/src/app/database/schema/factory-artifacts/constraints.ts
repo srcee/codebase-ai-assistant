@@ -5,6 +5,7 @@ import {
   GATE_RESULTS,
   INTAKE_VERDICTS,
   quoteList,
+  REVIEW_VERDICTS,
 } from '../shared/values';
 import type { Columns } from './columns';
 
@@ -15,6 +16,6 @@ export const constraints = (table: Columns) => [
   ),
   check(
     'factory_artifacts_verdict_check',
-    sql`${table.verdict} is null or ${table.verdict} in (${sql.raw(quoteList([...GATE_RESULTS, ...INTAKE_VERDICTS]))})`,
+    sql`${table.verdict} is null or ${table.verdict} in (${sql.raw(quoteList([...GATE_RESULTS, ...INTAKE_VERDICTS, ...REVIEW_VERDICTS]))})`,
   ),
 ];

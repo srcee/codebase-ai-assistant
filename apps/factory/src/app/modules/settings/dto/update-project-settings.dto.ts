@@ -11,7 +11,12 @@ import {
   Min,
   IsOptional,
   IsNumber,
+  IsIn,
 } from 'class-validator';
+import {
+  AGENT_RUNTIMES,
+  type AgentRuntimeId,
+} from '../../../database/schema/shared/values';
 
 export class UpdateProjectSettingsDto {
   @IsInt()
@@ -59,4 +64,38 @@ export class UpdateProjectSettingsDto {
   @IsOptional()
   @IsBoolean()
   autoStart?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  maxRounds?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  reviewSecurity?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  reviewUx?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  reviewUi?: boolean;
+
+  @IsOptional()
+  @IsIn(AGENT_RUNTIMES)
+  builderRuntime?: AgentRuntimeId | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(300)
+  @Max(7200)
+  runtimeTimeoutSeconds?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(5)
+  @Max(200)
+  runtimeMaxTurns?: number;
 }

@@ -40,6 +40,7 @@ export const ALLOWED_TRANSITIONS: Record<JobStatus, readonly JobStatus[]> = {
   review: [
     'build',
     'approve',
+    'awaiting_merge',
     'needs_human',
     'paused',
     'rejected',
@@ -93,7 +94,13 @@ export const ALLOWED_WAIT_REASONS: Record<
   review: [null, 'provider_rate_limited', 'provider_unavailable'],
   approve: [null, 'provider_rate_limited', 'provider_unavailable'],
   awaiting_merge: ['awaiting_merge'],
-  needs_human: ['round_limit', 'budget_reached', 'provider_unavailable'],
+  needs_human: [
+    'round_limit',
+    'budget_reached',
+    'provider_unavailable',
+    'runtime_limit',
+    'runner_unavailable',
+  ],
   paused: ['paused_by_human', 'project_not_public'],
   merged: [null],
   closed: [null],
