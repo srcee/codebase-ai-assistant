@@ -127,6 +127,10 @@ describe('FactorySettingsForm', () => {
       'disabled',
       true,
     );
+    expect(screen.getByLabelText('Coding agent maximum turns')).toHaveProperty(
+      'disabled',
+      true,
+    );
 
     type('Maximum rounds', '4');
     type('Coding agent', 'claude-code');

@@ -2,7 +2,7 @@
 
 **Goal:** Let an agent implement the spec in the job's worktree, open a draft PR, and loop through the gate and the routed reviewers until the change passes or the round limit is reached.
 
-**Status:** Implemented: runner container, factory credential and retrieval tokens, Claude Code and Codex runtimes, builder, push and draft pull request, routing, reviewers, rounds, rebase, memory, and the web UI. The Docker image build and an end-to-end run with a real coding agent were not exercised in the implementing session; run the manual Definition of Done check before relying on it. Codex is pinned to 0.46.0 because newer versions only speak the responses API.
+**Status:** Implemented: runner container, factory credential and retrieval tokens, Claude Code and Codex runtimes, builder, push and draft pull request, routing, reviewers, rounds, rebase, memory, and the web UI. The Docker image build and an end-to-end run with a real coding agent were not exercised in the implementing session; run the manual Definition of Done check before relying on it. Codex is pinned to 0.46.0 because newer versions only speak the responses API. Codex 0.46.0 has no turn or cost cap, so a Codex builder is bounded by the wall-clock timeout and the job budget is checked between runs; the max-turns setting applies to Claude Code only.
 
 **Prerequisites:** SF Stage 3, and gate isolation. From this stage agents write code from issue text that anyone can submit, and the gate runs that code. Before it does, the checks must run in a runner container (later one per job) that holds no GitHub token, factory token, assistant API token, or database URL. In Stage 2 the checks run as the factory's own user, which is acceptable only because a human links trusted repositories.
 

@@ -301,9 +301,11 @@ export function FactorySettingsForm({ projectId }: FactorySettingsFormProps) {
             />
             <NumberInput
               label="Coding agent maximum turns"
+              description="Claude Code only; Codex has no turn limit and stops at the timeout."
               min={5}
               max={200}
               allowDecimal={false}
+              disabled={builderRuntime === 'codex'}
               value={runtimeMaxTurns}
               onChange={(value) => {
                 setRuntimeMaxTurns(toNumber(value, 60));
