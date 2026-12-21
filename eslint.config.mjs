@@ -72,6 +72,16 @@ export default [
     },
   },
   {
+    // The runner is reached over a Unix socket the factory shares with it; no network origin is involved.
+    files: [
+      'apps/factory/src/app/modules/runner/adapters/container/container-runner.adapter.ts',
+      'apps/factory/src/app/modules/runner/adapters/container/container-runner.adapter.spec.ts',
+    ],
+    rules: {
+      'no-restricted-imports': 'off',
+    },
+  },
+  {
     files: ['**/*.ts', '**/*.tsx'],
     ignores: [
       '**/*.spec.ts',

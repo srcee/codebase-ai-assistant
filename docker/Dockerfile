@@ -10,7 +10,7 @@ RUN npm ci --no-audit --no-fund
 FROM deps AS build
 ENV NX_DAEMON=false NX_NO_CLOUD=true NODE_ENV=production
 COPY . .
-RUN npx nx run-many -t build -p api web factory --skip-nx-cache
+RUN npx nx run-many -t build -p api web factory runner mcp --skip-nx-cache
 
 FROM deps AS migrate
 COPY drizzle.config.ts ./
@@ -48,7 +48,20 @@ RUN apt-get update \
 COPY --from=build /workspace/dist/apps/factory/package.json /workspace/dist/apps/factory/package-lock.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /workspace/dist/apps/factory ./
-RUN mkdir -p /run/factory-token /work && chown node:node /run/factory-token /work && chmod 700 /run/factory-token
+RUN mkdir -p /run/factory-token /work /run/runner && chown node:node /run/factory-token /work /run/runner && chmod 700 /run/factory-token /run/runner
+USER node
+CMD ["node", "main.js"]
+
+# Runs repository and agent code. It holds no token, database URL, or factory file; the factory reaches it over a socket.
+FROM ${NODE_IMAGE} AS runner
+WORKDIR /app
+ENV NODE_ENV=production RUNNER_WORK_ROOT=/work
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+COPY --from=build /workspace/dist/apps/runner/main.js ./main.js
+COPY --from=build /workspace/dist/apps/mcp/main.js /opt/mcp/main.js
+RUN mkdir -p /work /run/runner && chown node:node /work /run/runner && chmod 700 /run/runner
 USER node
 CMD ["node", "main.js"]
 

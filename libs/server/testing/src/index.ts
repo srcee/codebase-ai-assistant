@@ -12,4 +12,5 @@ export * from './lib/fixture-workbook';
 export * from './lib/ollama/ollama-wire.factory';
 export * from './lib/sandbox';
 export * from './lib/test-config';
+export * from './lib/unique-socket-path';
 export * from './lib/url-with-credentials';

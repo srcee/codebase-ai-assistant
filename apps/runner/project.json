@@ -1,0 +1,8 @@
+{
+  "name": "runner",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/runner/src",
+  "projectType": "application",
+  "tags": ["scope:server", "type:app"],
+  "targets": {}
+}

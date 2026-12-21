@@ -147,6 +147,55 @@ services:
       db:
         condition: service_healthy
 
+  # Lets the runner reach the API's loopback port through a Unix socket. It bypasses nginx, so the
+  # API's own token check still applies to everything the runner sends.
+  api-relay:
+    image: alpine/socat:1.8.0.3
+    restart: unless-stopped
+    network_mode: service:web
+    command:
+      [
+        'UNIX-LISTEN:/run/api-relay/api.sock,fork,mode=600,user=1000,unlink-early',
+        'TCP:127.0.0.1:3000',
+      ]
+    volumes:
+      - api-relay:/run/api-relay
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Runs repository and agent code (gate checks, coding agents). It sits on its own network without the
+  # database, holds no token or database URL, and shares only the work volume and one Unix socket with the factory.
+  runner:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runner
+    image: codebase-ai-assistant/runner:local
+    restart: unless-stopped
+    networks:
+      - runner-net
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    environment:
+      RUNNER_API_SOCKET: /run/api-relay/api.sock
+    volumes:
+      - factory-work:/work
+      - runner-socket:/run/runner
+      - api-relay:/run/api-relay:ro
+    depends_on:
+      api-relay:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get({ socketPath: '/run/runner/runner.sock', path: '/health' }, (response) => process.exit(response.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      retries: 30
+
   factory:
     build:
       context: .
@@ -158,6 +207,8 @@ services:
     environment:
       FACTORY_HOST: 127.0.0.1
       FACTORY_PORT: '3100'
+      FACTORY_RUNNER: container
+      FACTORY_RUNNER_SOCKET: /run/runner/runner.sock
       FACTORY_TOKEN_FILE: /run/factory-token/factory-token.secret
       ASSISTANT_API_TOKEN_FILE: /run/api-token/api-token.secret
       ASSISTANT_API_URL: http://127.0.0.1:3000
@@ -180,10 +231,13 @@ services:
       - api-token:/run/api-token:ro
       - factory-token:/run/factory-token
       - factory-work:/work
+      - runner-socket:/run/runner
     depends_on:
       factory-migrate:
         condition: service_completed_successfully
       api:
+        condition: service_healthy
+      runner:
         condition: service_healthy
     healthcheck:
       test:
@@ -201,3 +255,8 @@ volumes:
   api-token:
   factory-token:
   factory-work:
+  runner-socket:
+  api-relay:
+
+networks:
+  runner-net:

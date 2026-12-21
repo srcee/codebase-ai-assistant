@@ -258,6 +258,8 @@ const envSchema = z.object({
     .min(1000)
     .max(3600000)
     .default(600000),
+  FACTORY_RUNNER: z.enum(['container', 'host']).default('container'),
+  FACTORY_RUNNER_SOCKET: z.string().min(1).default('/run/runner/runner.sock'),
 });
 
 export interface FactoryGitHubHost {
@@ -316,6 +318,9 @@ export interface FactoryConfig {
   schedulerIntervalMs: number;
   gateOutputLimitBytes: number;
   gitTimeoutMs: number;
+  /** `host` runs repository code as the factory's own user; `container` sends it to the runner. */
+  runnerMode: 'container' | 'host';
+  runnerSocketPath: string;
 }
 
 export const FACTORY_CONFIG = 'FACTORY_CONFIG';
@@ -385,5 +390,7 @@ export function loadFactoryConfig(
     schedulerIntervalMs: value.FACTORY_SCHEDULER_INTERVAL_MS,
     gateOutputLimitBytes: value.FACTORY_GATE_OUTPUT_LIMIT_BYTES,
     gitTimeoutMs: value.FACTORY_GIT_TIMEOUT_MS,
+    runnerMode: value.FACTORY_RUNNER,
+    runnerSocketPath: value.FACTORY_RUNNER_SOCKET,
   };
 }
